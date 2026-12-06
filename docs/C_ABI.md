@@ -26,7 +26,7 @@ All options, requests and results are UTF-8 JSON. Options use `q3_json_options` 
 
 | JSON | Fields |
 | --- | --- |
-| Model options | `model_dir` (required), `max_concurrency` (1–64, default 1) |
+| Model options | `model_dir` (required), `max_concurrency` (1–64, default 1), `async_init` (`bool`, default `false`; speeds up multi-shard initialization in memory, non-boolean fails with `Q3_INPUT`; `q3_model_query` returns `"async_init": true/false`) |
 | Request | `messages`: ordered `{"role", "content"}` objects with `content` a UTF-8 string, an optional first `system`, then `user` and `assistant` in turn, ending with `user`; assistant messages may add `"thinking"`. Then `thinking`, `max_new_tokens`, `do_sample`, `temperature`, `top_p`, `top_k`, `repetition_penalty`, `presence_penalty`, `frequency_penalty`, `seed`, `cache` (a cache handle). Omitted or `null` fields mean greedy decoding without a length limit and seed 42. |
 | Update (callback) | `{"delta": "...", "thinking_delta": "..."}` |
 | Result | `text`, `thinking`, `finish_reason`, `statistics` |

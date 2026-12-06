@@ -1,6 +1,6 @@
 """Qwen3-4B Web Demo and OpenAI-compatible API, served by pandora-openai.
 
-    sh openai/start.sh [--no-web] [--port 7860] [--max-tokens 0] [--max-concurrency 1] [--api-key-file FILE] [--host 127.0.0.1]
+    sh openai/start.sh [--no-web] [--port 7860] [--max-tokens 0] [--max-concurrency 1] [--async-init] [--api-key-file FILE] [--host 127.0.0.1]
 """
 import argparse
 from pathlib import Path
@@ -36,6 +36,8 @@ def main():
                         help="longest Web page reply in tokens (0: unlimited; default: 0)")
     parser.add_argument("--max-concurrency", type=_positive_int, default=1,
                         help="maximum concurrent sessions/requests on one loaded model (default: 1)")
+    parser.add_argument("--async-init", action="store_true",
+                        help="enable asynchronous multi-shard model initialization (default: off)")
     parser.add_argument("--api-key-file", default=None, help="file holding the API key for OpenAI clients on other machines")
     parser.add_argument("--tls-cert", default=None, help="your own certificate instead of the automatic one")
     parser.add_argument("--tls-key", default=None)
@@ -57,7 +59,9 @@ def main():
             {"title": "Translate", "text": "Translate into Chinese: The early bird catches the worm."},
         ],
     )
-    with LanguageModel.from_pretrained(args.models, max_concurrency=args.max_concurrency) as model:
+    with LanguageModel.from_pretrained(
+        args.models, max_concurrency=args.max_concurrency, async_init=args.async_init
+    ) as model:
         serve(model, model_id="qwen3-4b", host=args.host, port=args.port, web=None if args.no_web else web,
               store_dir=args.store_dir, api_key_file=args.api_key_file, tls_cert=args.tls_cert, tls_key=args.tls_key)
 

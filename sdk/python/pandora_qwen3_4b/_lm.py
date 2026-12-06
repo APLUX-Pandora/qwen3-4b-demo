@@ -346,16 +346,22 @@ class LanguageModel:
         raise TypeError("Use LanguageModel.from_pretrained")
 
     @classmethod
-    def from_pretrained(cls, model_dir, *, runtime=None, max_concurrency=1):
+    def from_pretrained(cls, model_dir, *, runtime=None, max_concurrency=1, async_init=False):
         if runtime is not None and not isinstance(runtime, Runtime):
             raise InputError("runtime must be a pandora_runtime Runtime")
         if type(max_concurrency) is not int or not 1 <= max_concurrency <= 64:
             raise InputError("max_concurrency must be an integer in [1, 64]")
+        if type(async_init) is not bool:
+            raise InputError("async_init must be a bool")
         obj = object.__new__(cls)
         obj._pid, obj._closed, obj._handle = os.getpid(), True, 0
         obj._lock = threading.Lock()
         obj._native = _Native.get()
-        values = {"model_dir": _local_path(model_dir, "model directory"), "max_concurrency": max_concurrency}
+        values = {
+            "model_dir": _local_path(model_dir, "model directory"),
+            "max_concurrency": max_concurrency,
+            "async_init": async_init,
+        }
         with (nullcontext() if runtime is None else runtime.borrow_handle()) as native_runtime:
             obj._handle = obj._native.handle("model_open", values, native_runtime)
         obj._closed = False

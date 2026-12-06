@@ -6,7 +6,7 @@
 #ifdef __cplusplus
 extern "C" {
 #endif
-#define Q3_SDK_VERSION "1.0.0"
+#define Q3_SDK_VERSION "1.1.0"
 #define Q3_ABI_VERSION 1u
 typedef uint64_t q3_handle;
 /* UTF-8 JSON text. Set struct_size to sizeof(q3_json_options) and abi_version to Q3_ABI_VERSION. */
@@ -22,7 +22,7 @@ enum {Q3_OK=0,Q3_INPUT=1,Q3_UNSUPPORTED=2,Q3_BUSY=3,Q3_CLOSED=4,Q3_RESOURCE=5,
    q3_request_release and free JSON buffers with q3_buffer_free.
    Handles and callbacks belong to one process; calls after fork return Q3_CLOSED. */
 
-/* Options: {"model_dir": "...", "max_concurrency": 1}. Pass NULL for the default Runtime.
+/* Options: {"model_dir": "...", "max_concurrency": 1, "async_init": false}. Pass NULL for the default Runtime.
    A supplied Runtime stays valid until open returns; the model holds its own reference. */
 int32_t q3_model_open(const pandora_runtime_t*,const q3_json_options*,q3_handle*);
 /* Capabilities, model facts and the Runtime settings in effect, as caller-owned JSON. */

@@ -25,7 +25,7 @@ Run it from the Demo root after [Install](../README.md#1-install) and [Get the m
 
 | Name | Signature | Returns | Purpose |
 | --- | --- | --- | --- |
-| `LanguageModel.from_pretrained` | `(model_dir, *, runtime=None, max_concurrency=1)` | `LanguageModel` | Load a model folder |
+| `LanguageModel.from_pretrained` | `(model_dir, *, runtime=None, max_concurrency=1, async_init=False)` | `LanguageModel` | Load a model folder |
 | `generate` | `(messages, *, max_new_tokens=None, do_sample=None, temperature=None, top_p=None, top_k=None, repetition_penalty=None, presence_penalty=None, frequency_penalty=None, seed=None, thinking=False, return_audio=False, past_key_values=None)` | `GenerationResult` | Answer the last user message |
 | `generate_stream` | same as `generate` | stream of `GenerationUpdate` | Answer piece by piece; `stream.result` holds the `GenerationResult` |
 | `count_tokens` | `(messages, *, thinking=False, return_audio=False, past_key_values=None, max_new_tokens=None)` | read-only mapping | Plan the context budget without running the model |
@@ -51,6 +51,7 @@ Run it from the Demo root after [Install](../README.md#1-install) and [Get the m
 | `model_dir` | `str` or `os.PathLike` | required | local folder | The folder with `models.json`, the shared files and the target for this device |
 | `runtime` | `Runtime` or `None` | `None` | | `None` uses the default hardware settings; see [Runtime](RUNTIME_API.md) |
 | `max_concurrency` | `int` | `1` | 1–64 | How many requests run at the same time on this one loaded model. With `1`, requests from several threads wait in order. With more, they take turns on the NPU: one conversation stays on the NPU at a time and the others wait in CPU memory, so total speed does not grow with N. Every request gets the same answer it would get alone. |
+| `async_init` | `bool` | `False` | | When `True`, enables asynchronous multi-shard initialization in memory to speed up model loading; single-shard models or platforms without async support fall back to synchronous loading. Non-bool values raise `InputError`. The active state is exposed in `model.capabilities["async_init"]`. |
 
 ### `generate` and `generate_stream`
 
@@ -134,6 +135,8 @@ with LanguageModel.from_pretrained("models") as model:
 **Multi-turn conversations.** Without a cache every call stands alone: pass the whole conversation in `messages`. With `past_key_values=cache` the model keeps the conversation in its KV cache and each call sends only the new user message; the first call may also carry a system message and earlier turns. A turn that ends with `length` or `cancelled` stays in the cache with the part of the answer that was delivered; a failed turn is removed and the cache stays usable. `cache.query()` returns `turns`, `logical_history_tokens`, `system_tokens`, `turn_tokens` (each turn's token count from oldest to newest, with `system_tokens + sum(turn_tokens) == logical_history_tokens`), `context_capacity`, `context_usable_tokens`, `remaining_tokens` and `valid`; a new cache not yet used with a model reports `context_capacity`, `context_usable_tokens` and `remaining_tokens` as `None` (unknown). When the conversation is full, requests raise `InputError` with `code == "context_length_exceeded"`; the SDK never drops turns by itself. `cache.save(path)` writes a new folder and `DynamicCache.load(path, model)` restores it, also in another process. `cache.rebuild(system=..., retain_from_turn=N)` returns a new cache with a different system prompt (`None`: the default, which is empty) and the turns from `N` on. `cache.reset()` clears the conversation (including system prompt) immediately without touching the NPU and restores `valid=True`, so the next call starts a fresh turn or seeds a trimmed history; calling it while a request is active raises `BusyError`. See [kv_cache_chat.py](../examples/python/kv_cache_chat.py) and [context_control.py](../examples/python/context_control.py).
 
 **Concurrent conversations.** With `max_concurrency=N`, up to N requests from different threads run at the same time, each with its own cache; one cache serves one request at a time. Only one conversation stays on the NPU at a time; the others wait in CPU memory and are swapped in when their turn comes, so total speed does not grow with N. See [concurrent_chat.py](../examples/python/concurrent_chat.py).
+
+**Asynchronous loading.** Pass `async_init=True` to `LanguageModel.from_pretrained()` to speed up multi-shard model initialization in memory without changing the model package or generation results. It is off (`False`) by default; check `model.capabilities["async_init"]`. See [async_init.py](../examples/python/async_init.py).
 
 **Thinking.** With `thinking=True` the stream delivers the reasoning in `thinking_delta` first, then the answer in `delta`. See [thinking_chat.py](../examples/python/thinking_chat.py).
 

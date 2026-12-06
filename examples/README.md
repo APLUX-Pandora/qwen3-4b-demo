@@ -9,6 +9,7 @@
 | [python/kv_cache_chat.py](python/kv_cache_chat.py) | Multi-turn chat with a `DynamicCache`; token counting, save, load and rebuild |
 | [python/context_control.py](python/context_control.py) | Inspect per-turn tokens, reset a `DynamicCache`, and continue with new instructions |
 | [python/concurrent_chat.py](python/concurrent_chat.py) | Two conversations at the same time on one loaded model |
+| [python/async_init.py](python/async_init.py) | Load the model with `async_init=True`, print the load time, and stream a reply |
 | [c/text_chat.c](c/text_chat.c) | One question through the C ABI |
 
 ## Before you run
@@ -128,6 +129,22 @@ Output:
 [B] Assistant: OK.
 [B] User: What is my favourite colour? Answer in one word.
 [B] Assistant: Purple.
+```
+
+### async_init.py
+
+Loads the model with `async_init=True` to speed up multi-shard initialization in memory, prints the active flag and load time, and streams a reply. Asynchronous loading is off by default.
+
+```bash
+python examples/python/async_init.py
+```
+
+Output:
+
+```text
+async_init=True, load_ms=3365.7
+Assistant: Large language models (LLMs) are advanced artificial intelligence systems designed to understand and generate human-like text. They are trained on vast amounts of text data, enabling them to perform tasks such as answering questions, writing essays, coding, and creating content. LLMs like GPT-3, GPT-4, and others have revolutionized fields like natural language processing, making interactions with AI more intuitive and powerful. These models can engage in conversations, summarize texts, translate languages, and even create art, all while learning from the data they are trained on. Their ability to generate coherent and contextually relevant responses has made them invaluable tools in education, business, and creative industries.
+[stop] 137 tokens
 ```
 
 ## C example

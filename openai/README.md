@@ -8,8 +8,9 @@ The same server also shows the Web page.
 On the device, from the Demo root, after [Install](../README.md#1-install) and [Get the model](../README.md#2-get-the-model):
 
 ```bash
-sh openai/start.sh            # API + Web page (default)
-sh openai/start.sh --no-web   # API only
+sh openai/start.sh                # API + Web page (default)
+sh openai/start.sh --no-web       # API only
+sh openai/start.sh --async-init   # faster multi-shard model loading (off by default)
 ```
 
 Leave it running. In a second terminal on the device, enter the Demo root, activate the environment and call it with curl:
@@ -52,6 +53,7 @@ Run them the same way as `text_chat.py`.
 | [python/conversation.py](examples/python/conversation.py) | Multi-turn; save the conversation and load it later (SDK: `kv_cache_chat.py`) |
 | [python/context_control.py](examples/python/context_control.py) | Inspect per-turn tokens, reset KV context while keeping saved history, and continue with new instructions |
 | [python/concurrent_chat.py](examples/python/concurrent_chat.py) | Two conversations at the same time (start the server with `--max-concurrency 2`) |
+| [python/async_init.py](examples/python/async_init.py) | Stream a text reply against a server started with `--async-init` |
 | [curl/text_chat.sh](examples/curl/text_chat.sh) | Text with curl |
 
 The SDK's C example has no HTTP counterpart. Token counting and cache rebuilding are SDK features without an HTTP example.
@@ -113,6 +115,7 @@ python openai/examples/python/text_chat.py
 - System prompt: empty by default. Set one with a first `system` or `developer` message in Chat Completions, or `instructions` in Responses.
 - Sampling and length: requests without sampling fields or `max_tokens` decode greedily without a length limit. Recommended values are in the table below.
 - One request at a time by default; up to 16 wait in order for 300 s. `--max-concurrency N` (up to 64) runs up to N conversations at the same time on one loaded model. Only one conversation stays on the NPU at a time; the others wait in CPU memory and take turns, so total speed does not grow with N.
+- Asynchronous loading is off by default. Pass `--async-init` to `sh openai/start.sh` (or `openai/serve.py`) to load with `async_init=True` and speed up multi-shard model initialization.
 
 Recommended sampling settings:
 

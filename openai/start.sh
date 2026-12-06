@@ -1,5 +1,5 @@
 #!/bin/sh
-# Starts the OpenAI-compatible server and the Web page: sh openai/start.sh [--no-web] [--port P] [--max-tokens N] [--max-concurrency K] [--api-key-file FILE] [--host H]
+# Starts the OpenAI-compatible server and the Web page: sh openai/start.sh [--no-web] [--port P] [--max-tokens N] [--max-concurrency K] [--async-init] [--api-key-file FILE] [--host H]
 set -eu
 DEMO_REPO=$(CDPATH= cd -- "$(dirname -- "$0")/.." && pwd)
 Q3_PYTHON=${Q3_PYTHON:-$DEMO_REPO/.venv/bin/python}
