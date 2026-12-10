@@ -4,12 +4,9 @@
 
 | Example | What it shows |
 | --- | --- |
-| [python/text_chat.py](python/text_chat.py) | One question, streamed answer, with the recommended settings |
-| [python/thinking_chat.py](python/thinking_chat.py) | Thinking mode: the reasoning, then the answer |
-| [python/kv_cache_chat.py](python/kv_cache_chat.py) | Multi-turn chat with a `DynamicCache`; token counting, save, load and rebuild |
-| [python/context_control.py](python/context_control.py) | Inspect per-turn tokens, reset a `DynamicCache`, and continue with new instructions |
-| [python/concurrent_chat.py](python/concurrent_chat.py) | Two conversations at the same time on one loaded model |
-| [python/async_init.py](python/async_init.py) | Load the model with `async_init=True`, print the load time, and stream a reply |
+| [python/01_text_chat.py](python/01_text_chat.py) | One question, streamed answer, with optional `--thinking` mode |
+| [python/05_multi_turn.py](python/05_multi_turn.py) | Multi-turn chat with `DynamicCache`: KV reuse, `query()`, `save()`/`load()`/`rebuild()`, and `reset()` |
+| [python/06_concurrency.py](python/06_concurrency.py) | Two conversations at the same time on one loaded model |
 | [c/text_chat.c](c/text_chat.c) | One question through the C ABI |
 
 ## Before you run
@@ -18,13 +15,17 @@ Complete [Install](../README.md#1-install) and [Get the model](../README.md#2-ge
 
 ## Python examples
 
-### text_chat.py
+### 01_text_chat.py
 
-One question, streamed answer, with the recommended settings without thinking (`temperature=0.7, top_p=0.8, top_k=20`).
+One question, streamed answer, with the recommended settings without thinking (`temperature=0.7, top_p=0.8, top_k=20`). Pass `--thinking` to switch thinking mode on (`temperature=0.6, top_p=0.95, top_k=20`) and stream reasoning before the answer. Pass `async_init=True` to `LanguageModel.from_pretrained()` for faster multi-shard loading (off by default).
 
 ```bash
-python examples/python/text_chat.py
+python examples/python/01_text_chat.py
 ```
+
+| Option | Default | Effect |
+| --- | --- | --- |
+| `--thinking` | off | Enable thinking mode and stream reasoning before the answer |
 
 Output:
 
@@ -33,15 +34,11 @@ Assistant: Large language models (LLMs) are advanced artificial intelligence sys
 [stop] 137 tokens
 ```
 
-### thinking_chat.py
-
-Thinking mode with the recommended thinking settings (`temperature=0.6, top_p=0.95, top_k=20`). The reasoning arrives first, then the answer.
+With `--thinking` (reasoning shortened):
 
 ```bash
-python examples/python/thinking_chat.py
+python examples/python/01_text_chat.py --thinking
 ```
-
-Output (reasoning shortened):
 
 ```text
 Thinking: Okay, let's see. The problem says a farmer has 17 sheep. All but 9 run away. How many sheep are left? Hmm, I need to figure out how many sheep remain after the ones that ran away.
@@ -61,12 +58,12 @@ Answer: The farmer has 17 sheep. The phrase "all but 9 run away" means that **9 
 [stop] thinking 3712 characters, answer 355 characters
 ```
 
-### kv_cache_chat.py
+### 05_multi_turn.py
 
-A conversation in a `DynamicCache`: each turn sends only the new message and reuses the cached history. The example counts tokens before each turn, saves the conversation, rebuilds it with another system prompt, and loads the saved copy.
+A conversation in a `DynamicCache`: each turn sends only the new message and reuses the cached history. The example counts tokens before each turn, inspects per-turn counts with `query()`, saves the conversation, rebuilds it with another system prompt, resets the cache without touching the NPU, and loads the saved copy.
 
 ```bash
-python examples/python/kv_cache_chat.py
+python examples/python/05_multi_turn.py
 ```
 
 Output:
@@ -74,48 +71,29 @@ Output:
 ```text
 User: My name is Lin and I live in Shanghai.
 Assistant: Hello, Lin. I'm glad to meet you. I'm new to Shanghai, but I'm excited to learn more about your city. What's your favorite part of Shanghai?
-  (cached 1 tokens, new 32, history now 66 of 8160)
+  (cached 1, new 32, turns=1, system=11, turn_tokens=[55], total=66/8160)
 User: What is my name?
 Assistant: Your name is Lin.
-  (cached 65 tokens, new 19, history now 86 of 8160)
+  (cached 65, new 19, turns=2, system=11, turn_tokens=[55, 20], total=86/8160)
 Saved 86 tokens in 6268335 bytes
 User: Which city do I live in?
 Assistant: Tu habites à Shanghai.
-  (cached 84 tokens, new 21, history now 108 of 8160)
+  (cached 84, new 21, turns=3, system=10, turn_tokens=[55, 20, 23], total=108/8160)
+After reset: turns=0, total=0, system=0, turn_tokens=[], valid=True
+User: What is the capital of France?
+Assistant: Paris.
+  (cached 1, new 29, turns=1, system=11, turn_tokens=[18], total=29/8160)
 User: Where do I live? Answer in one word.
 Assistant: Shanghai.
-  (cached 85 tokens, new 24, history now 109 of 8160)
+  (cached 85, new 24, turns=3, system=11, turn_tokens=[55, 20, 23], total=109/8160)
 ```
 
-### context_control.py
-
-Inspect per-turn token counts on a `DynamicCache`, reset the KV cache without touching the NPU, and rebuild or continue a conversation with updated instructions.
-
-```bash
-python examples/python/context_control.py
-```
-
-Output:
-
-```text
-User: My favourite fruit is mango. Reply with OK.
-Assistant: OK.
-  (turns=1, system=11, turn_tokens=[21], total=32/8160)
-User: My favourite city is Suzhou. Reply with OK.
-Assistant: OK.
-  (turns=2, system=11, turn_tokens=[21, 23], total=55/8160)
-After reset: turns=0, total=0, system=0, turn_tokens=[], valid=True
-User: What is my favourite city? Answer in one word.
-Assistant: Suzhou.
-  (turns=2, system=11, turn_tokens=[22, 25], total=58/8160)
-```
-
-### concurrent_chat.py
+### 06_concurrency.py
 
 Two conversations at the same time on one model loaded with `max_concurrency=2`, each in its own cache.
 
 ```bash
-python examples/python/concurrent_chat.py
+python examples/python/06_concurrency.py
 ```
 
 Output:
@@ -129,22 +107,6 @@ Output:
 [B] Assistant: OK.
 [B] User: What is my favourite colour? Answer in one word.
 [B] Assistant: Purple.
-```
-
-### async_init.py
-
-Loads the model with `async_init=True` to speed up multi-shard initialization in memory, prints the active flag and load time, and streams a reply. Asynchronous loading is off by default.
-
-```bash
-python examples/python/async_init.py
-```
-
-Output:
-
-```text
-async_init=True, load_ms=3365.7
-Assistant: Large language models (LLMs) are advanced artificial intelligence systems designed to understand and generate human-like text. They are trained on vast amounts of text data, enabling them to perform tasks such as answering questions, writing essays, coding, and creating content. LLMs like GPT-3, GPT-4, and others have revolutionized fields like natural language processing, making interactions with AI more intuitive and powerful. These models can engage in conversations, summarize texts, translate languages, and even create art, all while learning from the data they are trained on. Their ability to generate coherent and contextually relevant responses has made them invaluable tools in education, business, and creative industries.
-[stop] 137 tokens
 ```
 
 ## C example

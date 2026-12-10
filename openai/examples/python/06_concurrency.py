@@ -3,8 +3,8 @@
 Start the server with concurrency enabled first:
     sh openai/start.sh --no-web --max-concurrency 2
 """
-from concurrent.futures import ThreadPoolExecutor
 import os
+from concurrent.futures import ThreadPoolExecutor
 
 from openai import OpenAI
 
@@ -23,9 +23,15 @@ def chat(label, turns):
     lines = []
     try:
         for text in turns:
-            response = client.responses.create(model=MODEL, conversation=conversation.id, input=text,
-                                               max_output_tokens=64, temperature=0.7, top_p=0.8,
-                                               extra_body={"top_k": 20})
+            response = client.responses.create(
+                model=MODEL,
+                conversation=conversation.id,
+                input=text,
+                max_output_tokens=64,
+                temperature=0.7,
+                top_p=0.8,
+                extra_body={"top_k": 20},
+            )
             lines.append(f"[{label}] User: {text}\n[{label}] Assistant: {response.output_text}")
     finally:
         client.conversations.delete(conversation.id)

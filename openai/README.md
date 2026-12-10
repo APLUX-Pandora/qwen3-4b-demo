@@ -33,7 +33,7 @@ Or with the OpenAI Python client:
 
 ```bash
 pip install -r openai/requirements.txt
-python openai/examples/python/text_chat.py
+python openai/examples/python/01_text_chat.py
 ```
 
 ```text
@@ -44,16 +44,13 @@ answer: Large language models (LLMs) are advanced artificial intelligence system
 ## Examples
 
 Each example asks the same question as the [SDK example](../examples/README.md) of the same name, with the same recommended settings.
-Run them the same way as `text_chat.py`.
+Run them the same way as `01_text_chat.py`.
 
 | Example | What it does |
 | --- | --- |
-| [python/text_chat.py](examples/python/text_chat.py) | Text, streamed |
-| [python/thinking_chat.py](examples/python/thinking_chat.py) | Thinking on with `reasoning_effort`; streams `reasoning_content`, then the answer |
-| [python/conversation.py](examples/python/conversation.py) | Multi-turn; save the conversation and load it later (SDK: `kv_cache_chat.py`) |
-| [python/context_control.py](examples/python/context_control.py) | Inspect per-turn tokens, reset KV context while keeping saved history, and continue with new instructions |
-| [python/concurrent_chat.py](examples/python/concurrent_chat.py) | Two conversations at the same time (start the server with `--max-concurrency 2`) |
-| [python/async_init.py](examples/python/async_init.py) | Stream a text reply against a server started with `--async-init` |
+| [python/01_text_chat.py](examples/python/01_text_chat.py) | Text, streamed; pass `--thinking` for `reasoning_effort` (`reasoning_content`, then answer) |
+| [python/05_multi_turn.py](examples/python/05_multi_turn.py) | Multi-turn; save/resume/delete a conversation, inspect context tokens, and reset KV context |
+| [python/06_concurrency.py](examples/python/06_concurrency.py) | Two conversations at the same time (start the server with `--max-concurrency 2`) |
 | [curl/text_chat.sh](examples/curl/text_chat.sh) | Text with curl |
 
 The SDK's C example has no HTTP counterpart. Token counting and cache rebuilding are SDK features without an HTTP example.
@@ -81,12 +78,12 @@ client.conversations.items.list(conversation.id)  # read the messages
 client.conversations.delete(conversation.id)  # delete everything
 ```
 
-Runnable: [conversation.py](examples/python/conversation.py) saves one and prints its id; run it again with that id to load it.
+Runnable: [05_multi_turn.py](examples/python/05_multi_turn.py) saves one and prints its id (and demonstrates `/reset` on a separate temporary conversation); run it again with that id to load it, or with `<id> --delete` to delete it.
 
 ## Web page
 
 Open the printed `https://<device-ip>:7860/?token=…` address on your computer and accept the certificate warning once.
-The page takes text, streams the reply, shows the reasoning when thinking is switched on, lets you reset the model context while keeping the chat log on screen, and keeps your conversations.
+The page takes text, streams the reply, renders Markdown offline, shows the reasoning when thinking is switched on, lets you reset the model context while keeping the chat log on screen, and keeps your conversations.
 It sends the recommended settings without thinking, `temperature 0.7`, `top_p 0.8` and `top_k 20`, set in [serve.py](serve.py); you can change them on the page.
 `--max-tokens N` sets the longest reply on the page (default `0`): `--max-tokens 0` lets a reply run to its end or to the
 remaining context.
@@ -105,7 +102,7 @@ Copy `run/tls/cert.pem` from the device to the other machine, then run any examp
 export SSL_CERT_FILE=<path-to>/cert.pem
 export OPENAI_BASE_URL=https://<device-ip>:7860/v1
 export OPENAI_API_KEY=<your-key>
-python openai/examples/python/text_chat.py
+python openai/examples/python/01_text_chat.py
 ```
 
 ## Limits

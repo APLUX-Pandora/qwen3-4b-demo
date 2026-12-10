@@ -15,14 +15,23 @@ def chat(model, label, turns):
     lines = []
     with DynamicCache() as cache:
         for text in turns:
-            result = model.generate([{"role": "user", "content": text}], past_key_values=cache, max_new_tokens=64,
-                                    do_sample=True, temperature=0.7, top_p=0.8, top_k=20)
+            result = model.generate(
+                [{"role": "user", "content": text}],
+                past_key_values=cache,
+                max_new_tokens=64,
+                do_sample=True,
+                temperature=0.7,
+                top_p=0.8,
+                top_k=20,
+            )
             lines.append(f"[{label}] User: {text}\n[{label}] Assistant: {result.text}")
     return lines
 
 
-with LanguageModel.from_pretrained(MODELS, max_concurrency=2) as model:
-    with ThreadPoolExecutor(max_workers=len(SESSIONS)) as pool:
-        futures = [pool.submit(chat, model, label, turns) for label, turns in SESSIONS.items()]
-        for future in futures:
-            print("\n".join(future.result()))
+with (
+    LanguageModel.from_pretrained(MODELS, max_concurrency=2) as model,
+    ThreadPoolExecutor(max_workers=len(SESSIONS)) as pool,
+):
+    futures = [pool.submit(chat, model, label, turns) for label, turns in SESSIONS.items()]
+    for future in futures:
+        print("\n".join(future.result()))

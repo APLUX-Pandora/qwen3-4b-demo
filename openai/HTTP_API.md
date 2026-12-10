@@ -235,3 +235,15 @@ Values come from the SDK `statistics` (timed natively by the SDK; prefill tokens
 `GET /health` → `{"status":"ok"|"loading"|"closing","model":"<id>","active":bool,"queue_depth":n,"uptime_seconds":s}`.
 
 Queue and concurrency: aligned with `model.max_concurrency` (default `1`; `K > 1` when the model supports it and the server is started with `--max-concurrency K`). Up to `K` independent requests run concurrently (interleaved streaming); requests targeting the same `conversation` serialize in FIFO order; excess requests wait FIFO (default depth 16, beyond → 429 `queue_full`; wait timeout 300 s → 503 `queue_timeout`). Active conversations share a `K`-slot LRU hot KV pool, transparently spilling to and reloading from disk snapshots beyond `K`. A client that disconnects while waiting leaves the queue.
+
+
+## Video Inputs & `video_options` (v0.8.0)
+
+Models declaring `"video"` in `capabilities.inputs` and a `capabilities.video_preprocessing` schema accept video files via:
+
+- `POST /v1/chat/completions`: `{"type": "file", "file": {"file_id": "file-..."}}` (uploaded through `POST /v1/files`) or `{"type": "video_url", "video_url": {"url": "data:video/mp4;base64,..."}}`.
+- `POST /v1/responses`: `{"type": "input_video", "file_id": "file-..."}`, `{"type": "input_video", "video_url": "data:video/mp4;base64,..."}`, or `{"type": "input_file", "file_id": "file-..."}`.
+
+Optional request field `video_options` (JSON object) is validated against `capabilities.video_preprocessing.supported_options` (or `parameters`) and forwarded to the model SDK (including `count_tokens`). Unsupported keys or video/options requests sent to non-video models (e.g. text-only LMs such as LFM3) return HTTP `400` (`unsupported_parameter` / `unsupported_content`).
+
+When `timings: true` is requested and the SDK reports video preprocessing time, `timings.video_preprocess_ms` is returned alongside `vision_ms`. The Web UI hides video upload and `video_options` controls automatically when the model does not declare video capability, and dynamically renders only the supported `video_options` fields declared by the active model.
