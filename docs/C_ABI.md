@@ -16,7 +16,7 @@ The Runtime's C library comes from its wheel: install it first as in the [SDK in
 ## Lifecycle
 
 ```text
-q3_model_open ─┬─ q3_request_create → q3_request_execute → q3_request_result → q3_request_release
+q3_model_open ─┬─ q3_request_create → q3_request_execute / q3_request_execute_v2 → q3_request_result → q3_request_release
                ├─ q3_model_count
                ├─ q3_cache_create / q3_cache_load ─ (requests with "cache") ─ q3_cache_save / q3_cache_fork / q3_cache_reset ─ q3_cache_close
                └─ q3_model_close
@@ -27,9 +27,10 @@ All options, requests and results are UTF-8 JSON. Options use `q3_json_options` 
 | JSON | Fields |
 | --- | --- |
 | Model options | `model_dir` (required), `max_concurrency` (1–64, default 1), `async_init` (`bool`, default `false`; speeds up multi-shard initialization in memory, non-boolean fails with `Q3_INPUT`; `q3_model_query` returns `"async_init": true/false`) |
-| Request | `messages`: ordered `{"role", "content"}` objects with `content` a UTF-8 string, an optional first `system`, then `user` and `assistant` in turn, ending with `user`; assistant messages may add `"thinking"`. Then `thinking`, `max_new_tokens`, `do_sample`, `temperature`, `top_p`, `top_k`, `repetition_penalty`, `presence_penalty`, `frequency_penalty`, `seed`, `cache` (a cache handle). Omitted or `null` fields mean greedy decoding without a length limit and seed 42. |
-| Update (callback) | `{"delta": "...", "thinking_delta": "..."}` |
-| Result | `text`, `thinking`, `finish_reason`, `statistics` |
+| Request | `messages`: ordered `{"role", "content"}` objects with `content` a UTF-8 string, an optional first `system`, then `user`, `assistant` and `tool` turns, ending with `user` or `tool`; assistant messages may add `"thinking"` and `"tool_calls"`; tool messages may add `"tool_call_id"` and `"name"`. Then `tools`, `tool_choice`, `parallel_tool_calls`, `response_format` (`text` / `json_object` / `json_schema`), `thinking`, `max_new_tokens`, `do_sample`, `temperature`, `top_p`, `top_k`, `repetition_penalty`, `presence_penalty`, `frequency_penalty`, `seed`, `cache` (a cache handle). Omitted or `null` fields mean greedy decoding without a length limit and seed 42. |
+| Update (`q3_request_execute`) | `{"delta": "...", "thinking_delta": "..."}` |
+| Event (`q3_request_execute_v2`) | `{"type": "text_delta", "delta": "..."}`, `{"type": "reasoning_delta", "delta": "..."}`, or `{"type": "tool_call_delta", "index": 0, "id": "...", "name": "...", "arguments": "..."}` |
+| Result | `text`, `thinking`, `tool_calls`, `finish_reason` (`"stop"`, `"tool_calls"`, `"length"`, `"cancelled"`), `statistics` |
 | Error (`q3_last_error`) | `message`, `code`, `category`, `native_code`, `operation`, and `reason` such as `"context_length_exceeded"` |
 
 ## Functions
@@ -49,6 +50,7 @@ All options, requests and results are UTF-8 JSON. Options use `q3_json_options` 
 | `q3_cache_close(cache)` | Release the cache | Status |
 | `q3_request_create(model, request, &request)` | Check and prepare a request | Status; request handle |
 | `q3_request_execute(request, callback, user)` | Run the request on the calling thread until it ends; return nonzero from the callback to cancel | Status |
+| `q3_request_execute_v2(request, event_cb, user)` | Structured-event variant: streams `text_delta`, `reasoning_delta` and `tool_call_delta` JSON events; return nonzero to cancel | Status |
 | `q3_request_cancel(request)` | Stop a running request from another thread; it ends with `"cancelled"` | Status |
 | `q3_request_result(request, &json)` | The result after execute | Status; caller-owned JSON |
 | `q3_request_release(request)` | Release the request | Status |

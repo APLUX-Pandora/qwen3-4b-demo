@@ -51,7 +51,25 @@ Run them the same way as `01_text_chat.py`.
 | [python/01_text_chat.py](examples/python/01_text_chat.py) | Text, streamed; pass `--thinking` for `reasoning_effort` (`reasoning_content`, then answer) |
 | [python/05_multi_turn.py](examples/python/05_multi_turn.py) | Multi-turn; save/resume/delete a conversation, inspect context tokens, and reset KV context |
 | [python/06_concurrency.py](examples/python/06_concurrency.py) | Two conversations at the same time (start the server with `--max-concurrency 2`) |
+| [python/07_tool_calling.py](examples/python/07_tool_calling.py) | Two-turn tool calling (`tools` / `role="tool"`) and `json_schema` structured output |
 | [curl/text_chat.sh](examples/curl/text_chat.sh) | Text with curl |
+
+Example `07_tool_calling.py` output:
+
+```text
+=== Part 1: Two-turn tool calling ===
+User: What is the current weather in Shanghai in celsius?
+Turn 1 finish_reason: tool_calls
+Turn 1 tool_calls: [{'id': 'call_90a1b2c30001', 'name': 'get_weather', 'arguments': '{"city":"Shanghai","unit":"celsius"}'}]
+Tool result (get_weather): {"city": "Shanghai", "temperature": 22, "unit": "celsius", "condition": "sunny"}
+Assistant: The current weather in Shanghai is 22°C and sunny.
+Turn 2 finish_reason: stop
+
+=== Part 2: Structured output (json_schema) ===
+User: Extract the city, country, and population_millions for Tokyo.
+JSON: {"city": "Tokyo", "country": "Japan", "population_millions": 37.4}
+Parsed: {'city': 'Tokyo', 'country': 'Japan', 'population_millions': 37.4} [stop]
+```
 
 The SDK's C example has no HTTP counterpart. Token counting and cache rebuilding are SDK features without an HTTP example.
 
@@ -107,7 +125,7 @@ python openai/examples/python/01_text_chat.py
 
 ## Limits
 
-- Context: 8,192 tokens, 8,160 usable. Text only: no images, audio, speech output, tools or structured output. Unsupported parameters are rejected with `unsupported_parameter`.
+- Context: 8,192 tokens, 8,160 usable. Text only (no images, audio or speech output); supports native tool calling (`tools`, `tool_choice`, `parallel_tool_calls`) and structured output (`json_object`, `json_schema`). Unsupported parameters are rejected with `unsupported_parameter`.
 - Thinking: `reasoning_effort` (Chat Completions) or `reasoning.effort` (Responses) other than `none` switches it on; the model has no effort levels. Earlier reasoning is not given to the model again.
 - System prompt: empty by default. Set one with a first `system` or `developer` message in Chat Completions, or `instructions` in Responses.
 - Sampling and length: requests without sampling fields or `max_tokens` decode greedily without a length limit. Recommended values are in the table below.

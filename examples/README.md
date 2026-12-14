@@ -7,6 +7,7 @@
 | [python/01_text_chat.py](python/01_text_chat.py) | One question, streamed answer, with optional `--thinking` mode |
 | [python/05_multi_turn.py](python/05_multi_turn.py) | Multi-turn chat with `DynamicCache`: KV reuse, `query()`, `save()`/`load()`/`rebuild()`, and `reset()` |
 | [python/06_concurrency.py](python/06_concurrency.py) | Two conversations at the same time on one loaded model |
+| [python/07_tool_calling.py](python/07_tool_calling.py) | Two-turn tool calling with `DynamicCache` KV reuse and `json_schema` structured output |
 | [c/text_chat.c](c/text_chat.c) | One question through the C ABI |
 
 ## Before you run
@@ -107,6 +108,32 @@ Output:
 [B] Assistant: OK.
 [B] User: What is my favourite colour? Answer in one word.
 [B] Assistant: Purple.
+```
+
+### 07_tool_calling.py
+
+Two-turn tool calling loop with `DynamicCache` (Turn 1 emits a streamed tool call with `finish_reason="tool_calls"`; Turn 2 sends `role="tool"` and reuses the cached KV prefix), followed by a `json_schema` grammar-constrained structured output call.
+
+```bash
+python examples/python/07_tool_calling.py
+```
+
+Output:
+
+```text
+=== Part 1: Two-turn tool calling (DynamicCache) ===
+User: What is the current weather in Shanghai in celsius?
+Tool delta: {'index': 0, 'id': 'call_90a1b2c30001', 'name': 'get_weather', 'arguments': '{"city":"Shanghai","unit":"celsius"}'}
+Turn 1 finish_reason: tool_calls
+Turn 1 tool_calls: [{'id': 'call_90a1b2c30001', 'name': 'get_weather', 'arguments': '{"city":"Shanghai","unit":"celsius"}'}]
+Tool result (get_weather): {"city": "Shanghai", "temperature": 22, "unit": "celsius", "condition": "sunny"}
+Assistant: The current weather in Shanghai is 22°C and sunny.
+Turn 2 finish_reason: stop (cached 183, new 45)
+
+=== Part 2: Structured output (json_schema) ===
+User: Extract the city, country, and population_millions for Tokyo.
+JSON: {"city": "Tokyo", "country": "Japan", "population_millions": 37.4}
+Parsed: {'city': 'Tokyo', 'country': 'Japan', 'population_millions': 37.4} [stop]
 ```
 
 ## C example

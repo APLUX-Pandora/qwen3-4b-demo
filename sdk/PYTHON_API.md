@@ -26,9 +26,9 @@ Run it from the Demo root after [Install](../README.md#1-install) and [Get the m
 | Name | Signature | Returns | Purpose |
 | --- | --- | --- | --- |
 | `LanguageModel.from_pretrained` | `(model_dir, *, runtime=None, max_concurrency=1, async_init=False)` | `LanguageModel` | Load a model folder |
-| `generate` | `(messages, *, max_new_tokens=None, do_sample=None, temperature=None, top_p=None, top_k=None, repetition_penalty=None, presence_penalty=None, frequency_penalty=None, seed=None, thinking=False, return_audio=False, past_key_values=None)` | `GenerationResult` | Answer the last user message |
+| `generate` | `(messages, *, tools=None, tool_choice=None, parallel_tool_calls=None, response_format=None, max_new_tokens=None, do_sample=None, temperature=None, top_p=None, top_k=None, repetition_penalty=None, presence_penalty=None, frequency_penalty=None, seed=None, thinking=False, return_audio=False, past_key_values=None)` | `GenerationResult` | Answer the last user or tool message |
 | `generate_stream` | same as `generate` | stream of `GenerationUpdate` | Answer piece by piece; `stream.result` holds the `GenerationResult` |
-| `count_tokens` | `(messages, *, thinking=False, return_audio=False, past_key_values=None, max_new_tokens=None)` | read-only mapping | Plan the context budget without running the model |
+| `count_tokens` | `(messages, *, tools=None, tool_choice=None, parallel_tool_calls=None, response_format=None, thinking=False, return_audio=False, past_key_values=None, max_new_tokens=None)` | read-only mapping | Plan the context budget (including `tools` prompt overhead) without running the model |
 | `capabilities` | property | read-only mapping | What this model supports and its limits |
 | `max_concurrency` | property | `int` | Requests the model runs at the same time |
 | `close` | `()` | `None` | Release the model; safe to call twice |
@@ -57,7 +57,11 @@ Run it from the Demo root after [Install](../README.md#1-install) and [Get the m
 
 | Parameter | Type | Default | Range / unit | Meaning |
 | --- | --- | --- | --- | --- |
-| `messages` | list of dicts | required | | Ordered `{"role", "content"}` messages: an optional first `system`, then `user` and `assistant` in turn, ending with `user`. `content` is text, or a list of `{"type": "text", "text": ...}` items. Assistant messages may carry `"thinking"`; earlier thinking is not given to the model again, as in the upstream chat template. |
+| `messages` | list of dicts | required | | Ordered `{"role", "content"}` messages: an optional first `system`, then `user`, `assistant` and `tool` turns, ending with `user` or `tool`. `content` is text, or a list of `{"type": "text", "text": ...}` items. Assistant messages may carry `"thinking"` (not re-fed to the model) and `"tool_calls"` (flat `{"id", "name", "arguments"}` or OpenAI nested format). Tool messages carry `role="tool"`, `"content"`, and optional `"tool_call_id"` / `"name"`. |
+| `tools` | list of dicts or `None` | `None` | | OpenAI function tool definitions `[{"type": "function", "function": {"name", "description", "parameters"}}]` |
+| `tool_choice` | `str`, dict or `None` | `None`: `"auto"` | | `"auto"`, `"none"`, `"required"`, or `{"type": "function", "function": {"name": "..."}}` |
+| `parallel_tool_calls` | `bool` or `None` | `None`: `True` | | Allow multiple tool calls in one turn (`False` stops after the first call) |
+| `response_format` | dict or `None` | `None`: text | | `{"type": "text"}`, `{"type": "json_object"}`, or `{"type": "json_schema", "json_schema": {"name": "...", "schema": {...}}}` (grammar-constrained) |
 | `max_new_tokens` | `int` or `None` | `None`: no limit | ≥ 1 tokens | The answer (with its thinking) stops after this many tokens with `finish_reason="length"`. Without a limit it runs to the end of the answer, or until the context is full (`finish_reason="length"`). |
 | `do_sample` | `bool` or `None` | `None`: greedy | | `True` samples with the values below; greedy always picks the most likely token |
 | `temperature` | `float` or `None` | `None`: 1.0 | > 0 | Needs `do_sample=True` |
@@ -86,7 +90,7 @@ Giving `temperature`, `top_p` or `top_k` without `do_sample=True` raises `InputE
 
 ### `count_tokens`
 
-Takes the same messages, `thinking`, `past_key_values` and `max_new_tokens` as `generate`, runs nothing and leaves the cache unchanged. It returns `fits`, `input_tokens`, `cached_tokens`, `new_prefill_tokens`, `reserved_output_tokens`, `context_capacity` and `context_usable_tokens`. `fits=False` means the request would not fit into the usable context (8,160 of 8,192 tokens).
+Takes the same `messages`, `tools`, `tool_choice`, `parallel_tool_calls`, `response_format`, `thinking`, `past_key_values` and `max_new_tokens` as `generate`, runs nothing and leaves the cache unchanged. It returns `fits`, `input_tokens`, `cached_tokens`, `new_prefill_tokens`, `reserved_output_tokens`, `context_capacity` and `context_usable_tokens`. `fits=False` means the request would not fit into the usable context (8,160 of 8,192 tokens).
 
 ## Results and cleanup
 
@@ -97,7 +101,8 @@ Takes the same messages, `thinking`, `past_key_values` and `max_new_tokens` as `
 | `text` | `str` | The answer, without the thinking |
 | `thinking` | `str` | The reasoning with `thinking=True`, otherwise `""` |
 | `audio` | `None` | Always `None` |
-| `finish_reason` | `str` | `"stop"` (end of the answer), `"length"` (`max_new_tokens` reached or the context is full) or `"cancelled"` (stream closed early) |
+| `tool_calls` | `tuple[dict, ...]` | Parsed tool calls in flat format `({"id": str, "name": str, "arguments": str}, ...)`; empty tuple `()` when none |
+| `finish_reason` | `str` | `"stop"` (end of the answer), `"tool_calls"` (one or more tool calls emitted), `"length"` (`max_new_tokens` reached or the context is full) or `"cancelled"` (stream closed early) |
 | `statistics` | read-only mapping | `context_tokens`, `cached_tokens`, `new_prefill_tokens`, `generated_tokens`, `lm_ttft_ms`, `prefill_tokens_per_second`, `decode_tokens_per_second`, `queue_ms`, `total_native_request_ms`, `context_capacity`, `context_usable_tokens`; with `max_concurrency` above 1 also `slot_switches` and `slot_switch_ms` |
 
 ### `GenerationUpdate`
@@ -107,6 +112,7 @@ Takes the same messages, `thinking`, `past_key_values` and `max_new_tokens` as `
 | `delta`, `text` | `str` | Answer text added by this update, and all answer text so far |
 | `thinking_delta`, `thinking` | `str` | Reasoning added by this update, and all reasoning so far |
 | `audio_delta` | `None` | Always `None` |
+| `tool_call_deltas` | `tuple[dict, ...]` | Streaming tool call increments `({"index": int, "id": str, "name": str, "arguments": str}, ...)` |
 | `finish_reason` | `str` or `None` | Set only on the last update |
 
 ### Errors
@@ -144,6 +150,8 @@ with LanguageModel.from_pretrained("models") as model:
 **Concurrent conversations.** With `max_concurrency=N`, up to N requests from different threads run at the same time, each with its own cache; one cache serves one request at a time. Only one conversation stays on the NPU at a time; the others wait in CPU memory and are swapped in when their turn comes, so total speed does not grow with N. See [06_concurrency.py](../examples/python/06_concurrency.py).
 
 **Asynchronous loading.** Pass `async_init=True` to `LanguageModel.from_pretrained()` to speed up multi-shard model initialization in memory without changing the model package or generation results. It is off (`False`) by default; check `model.capabilities["async_init"]`. See [01_text_chat.py](../examples/python/01_text_chat.py).
+
+**Tool calling and structured output.** `model.capabilities` reports `tools=True`, `parallel_tool_calls=True`, `tool_format="qwen3"`, and `response_format=("text", "json_object", "json_schema")`. Both work with `thinking=False` and `thinking=True` (reasoning runs unconstrained before `</think>`, after which tool/JSON grammar constraints engage). When `past_key_values=cache` is used and a turn ends with `finish_reason="tool_calls"`, the tool call is committed to the KV cache so the follow-up `role="tool"` turn reuses the cached prefix (`cached_tokens > 0`). Omitting `tools` and `response_format` adds zero overhead. See [07_tool_calling.py](../examples/python/07_tool_calling.py).
 
 **Thinking.** With `thinking=True` the stream delivers the reasoning in `thinking_delta` first, then the answer in `delta`. See [01_text_chat.py](../examples/python/01_text_chat.py) (`--thinking`).
 

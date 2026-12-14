@@ -36,6 +36,7 @@ class GenerationResult:
     audio: object
     finish_reason: str
     statistics: Mapping = field(default_factory=dict, repr=False)
+    tool_calls: tuple = ()
 
 
 @dataclass(frozen=True)
@@ -47,6 +48,7 @@ class GenerationUpdate:
     thinking: str = ""
     audio_delta: object = None
     finish_reason: object = None
+    tool_call_deltas: tuple = ()
 
 
 class _Options(C.Structure):
@@ -75,7 +77,8 @@ class _Native:
             "model_count": [H, O, P], "cache_create": [H, C.POINTER(H)], "cache_query": [H, P],
             "cache_save": [H, O, P], "cache_load": [H, O, C.POINTER(H)], "cache_fork": [H, O, C.POINTER(H)],
             "cache_reset": [H], "cache_close": [H], "request_create": [H, O, C.POINTER(H)],
-            "request_execute": [H, _Callback, C.c_void_p], "request_cancel": [H], "request_result": [H, P],
+            "request_execute": [H, _Callback, C.c_void_p], "request_execute_v2": [H, _Callback, C.c_void_p],
+            "request_cancel": [H], "request_result": [H, P],
             "request_release": [H],
         }
         for name, args in signatures.items():
@@ -143,13 +146,21 @@ def _messages(messages):
         raise InputError("messages must be a nonempty ordered sequence")
     result = []
     for message in messages:
-        if not isinstance(message, Mapping) or "role" not in message or "content" not in message:
+        if not isinstance(message, Mapping) or "role" not in message:
             raise InputError("Expected role/content messages")
         role = message["role"]
-        extra = set(message) - {"role", "content"}
-        if extra and not (role == "assistant" and extra == {"thinking"}):
+        has_tool_calls = role == "assistant" and message.get("tool_calls") is not None
+        if "content" not in message and not has_tool_calls:
             raise InputError("Expected role/content messages")
-        content = message["content"]
+        extra = set(message) - {"role", "content"}
+        allowed_extra = {"thinking", "tool_calls"} if role == "assistant" else (
+            {"tool_call_id", "name"} if role == "tool" else set()
+        )
+        if extra - allowed_extra:
+            raise InputError("Expected role/content messages")
+        content = message.get("content")
+        if content is None and has_tool_calls:
+            content = ""
         if isinstance(content, (list, tuple)):
             texts = []
             for part in content:
@@ -168,8 +179,44 @@ def _messages(messages):
             if message["thinking"] is not None and not isinstance(message["thinking"], str):
                 raise InputError("Assistant thinking must be a string")
             item["thinking"] = message["thinking"]
+        if "tool_calls" in message and message["tool_calls"] is not None:
+            if not isinstance(message["tool_calls"], (list, tuple)):
+                raise InputError("assistant.tool_calls must be a sequence")
+            item["tool_calls"] = list(message["tool_calls"])
+        if "tool_call_id" in message and message["tool_call_id"] is not None:
+            if not isinstance(message["tool_call_id"], str):
+                raise InputError("tool_call_id must be a string")
+            item["tool_call_id"] = message["tool_call_id"]
+        if "name" in message and message["name"] is not None:
+            if not isinstance(message["name"], str):
+                raise InputError("tool name must be a string")
+            item["name"] = message["name"]
         result.append(item)
     return result
+
+
+def _tool_options(tools, tool_choice, parallel_tool_calls, response_format):
+    out = {}
+    if tools is not None:
+        if not isinstance(tools, (list, tuple)):
+            raise InputError("tools must be a sequence of function tool definitions")
+        out["tools"] = list(tools)
+    if tool_choice is not None:
+        if not isinstance(tool_choice, (str, Mapping)):
+            raise InputError("tool_choice must be a string or mapping")
+        out["tool_choice"] = dict(tool_choice) if isinstance(tool_choice, Mapping) else tool_choice
+    if parallel_tool_calls is not None:
+        if type(parallel_tool_calls) is not bool:
+            raise InputError("parallel_tool_calls must be a bool")
+        out["parallel_tool_calls"] = parallel_tool_calls
+    if response_format is not None:
+        if not isinstance(response_format, Mapping) or not isinstance(response_format.get("type"), str):
+            raise InputError("response_format must be a mapping with a string 'type'")
+        rf_type = response_format["type"]
+        if rf_type not in ("text", "json_object", "json_schema"):
+            raise UnsupportedFeatureError(f"Unsupported response_format type: {rf_type}")
+        out["response_format"] = dict(response_format)
+    return out
 
 
 def _sampling(max_new_tokens, do_sample, temperature, top_p, top_k, repetition_penalty, presence_penalty,
@@ -394,10 +441,13 @@ class LanguageModel:
             raise InputError("past_key_values must be this SDK's DynamicCache")
         return values
 
-    def generate(self, messages, *, max_new_tokens=None, do_sample=None, temperature=None, top_p=None, top_k=None,
+    def generate(self, messages, *, tools=None, tool_choice=None, parallel_tool_calls=None, response_format=None,
+                 max_new_tokens=None, do_sample=None, temperature=None, top_p=None, top_k=None,
                  repetition_penalty=None, presence_penalty=None, frequency_penalty=None, seed=None, thinking=False,
                  return_audio=False, past_key_values=None):
-        with self.generate_stream(messages, max_new_tokens=max_new_tokens, do_sample=do_sample,
+        with self.generate_stream(messages, tools=tools, tool_choice=tool_choice,
+                                  parallel_tool_calls=parallel_tool_calls, response_format=response_format,
+                                  max_new_tokens=max_new_tokens, do_sample=do_sample,
                                   temperature=temperature, top_p=top_p, top_k=top_k,
                                   repetition_penalty=repetition_penalty, presence_penalty=presence_penalty,
                                   frequency_penalty=frequency_penalty, seed=seed, thinking=thinking,
@@ -406,11 +456,13 @@ class LanguageModel:
                 pass
             return stream.result
 
-    def generate_stream(self, messages, *, max_new_tokens=None, do_sample=None, temperature=None, top_p=None,
+    def generate_stream(self, messages, *, tools=None, tool_choice=None, parallel_tool_calls=None,
+                        response_format=None, max_new_tokens=None, do_sample=None, temperature=None, top_p=None,
                         top_k=None, repetition_penalty=None, presence_penalty=None, frequency_penalty=None,
                         seed=None, thinking=False, return_audio=False, past_key_values=None):
         options = _sampling(max_new_tokens, do_sample, temperature, top_p, top_k, repetition_penalty, presence_penalty,
                             frequency_penalty, seed, thinking, return_audio)
+        options.update(_tool_options(tools, tool_choice, parallel_tool_calls, response_format))
         values = self._request(messages, options, past_key_values)
         cache = past_key_values
         if cache is not None:
@@ -423,10 +475,11 @@ class LanguageModel:
             raise
         return _GenerationStream(self, handle, cache)
 
-    def count_tokens(self, messages, *, thinking=False, return_audio=False, past_key_values=None,
-                     max_new_tokens=None):
+    def count_tokens(self, messages, *, tools=None, tool_choice=None, parallel_tool_calls=None, response_format=None,
+                     thinking=False, return_audio=False, past_key_values=None, max_new_tokens=None):
         """Count the tokens a request would use, without inference and without changing the cache."""
         options = _sampling(max_new_tokens, None, None, None, None, None, None, None, None, thinking, return_audio)
+        options.update(_tool_options(tools, tool_choice, parallel_tool_calls, response_format))
         values = self._request(messages, options, past_key_values)
         cache = past_key_values
         if cache is not None:
@@ -495,10 +548,20 @@ class _Request:
 
 def _execute(req):
     try:
-        req.native.call("request_execute", req.handle, req.callback, None)
+        req.native.call("request_execute_v2", req.handle, req.callback, None)
         raw = req.native.json("request_result", req.handle)
+        tool_calls = tuple(
+            {
+                "id": str(tc.get("id", "")),
+                "name": str((tc.get("function") if isinstance(tc.get("function"), Mapping) else tc).get("name", "")),
+                "arguments": str(
+                    (tc.get("function") if isinstance(tc.get("function"), Mapping) else tc).get("arguments", "")
+                ),
+            }
+            for tc in (raw.get("tool_calls") or ())
+        )
         req.result = GenerationResult(raw["text"], raw["thinking"], None, raw["finish_reason"],
-                                      _freeze(raw["statistics"]))
+                                      _freeze(raw["statistics"]), tool_calls)
     except BaseException as exc:
         if req.error is None:
             req.error = exc
@@ -574,6 +637,18 @@ class _GenerationStream:
             if self._req.error is not None:
                 raise self._req.error
             return GenerationUpdate("", self._text, "", self._thinking, None, self._req.result.finish_reason)
+        ev_type = item.get("type")
+        if ev_type == "text_delta":
+            delta = item.get("delta", "")
+            self._text += delta
+            return GenerationUpdate(delta, self._text, "", self._thinking)
+        if ev_type == "reasoning_delta":
+            thinking_delta = item.get("delta", "")
+            self._thinking += thinking_delta
+            return GenerationUpdate("", self._text, thinking_delta, self._thinking)
+        if ev_type == "tool_call_delta":
+            tc_delta = {k: item[k] for k in ("index", "id", "name", "arguments") if k in item}
+            return GenerationUpdate("", self._text, "", self._thinking, tool_call_deltas=(tc_delta,))
         self._text += item.get("delta", "")
         self._thinking += item.get("thinking_delta", "")
         return GenerationUpdate(item.get("delta", ""), self._text, item.get("thinking_delta", ""), self._thinking)

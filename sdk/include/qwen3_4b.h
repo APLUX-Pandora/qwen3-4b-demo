@@ -6,13 +6,17 @@
 #ifdef __cplusplus
 extern "C" {
 #endif
-#define Q3_SDK_VERSION "1.1.0"
+#define Q3_SDK_VERSION "1.2.0"
 #define Q3_ABI_VERSION 1u
 typedef uint64_t q3_handle;
 /* UTF-8 JSON text. Set struct_size to sizeof(q3_json_options) and abi_version to Q3_ABI_VERSION. */
 typedef struct {uint32_t struct_size;uint32_t abi_version;const char* data;uint64_t size;} q3_json_options;
 /* One streaming update as a JSON object {"delta":"...","thinking_delta":"..."}. */
 typedef int32_t (*q3_update_callback)(const char* json,uint64_t size,void* user);
+/* One structured v2 streaming event as a JSON object:
+   {"type":"text_delta","delta":"..."}, {"type":"reasoning_delta","delta":"..."}, or
+   {"type":"tool_call_delta","index":0,"id":"...","name":"...","arguments":"..."}. */
+typedef int32_t (*q3_event_callback)(const char* event_json,uint64_t size,void* user);
 /* Status codes. Each one is an error category of the Python SDK. */
 enum {Q3_OK=0,Q3_INPUT=1,Q3_UNSUPPORTED=2,Q3_BUSY=3,Q3_CLOSED=4,Q3_RESOURCE=5,
       Q3_AUTHORIZATION=6,Q3_BACKEND=7,Q3_INTERNAL=8};
@@ -54,20 +58,25 @@ int32_t q3_cache_fork(q3_handle cache,const q3_json_options*,q3_handle*);
 int32_t q3_cache_reset(q3_handle cache);
 int32_t q3_cache_close(q3_handle cache);
 
-/* Request JSON: {"messages":[{"role":"system|user|assistant","content":"...",
-   "thinking":"..." (assistant only, optional)}], "thinking": false, "max_new_tokens": null,
-   "do_sample": null, "temperature": null, "top_p": null, "top_k": null,
-   "repetition_penalty": null, "presence_penalty": null, "frequency_penalty": null, "seed": null,
-   "cache": <cache handle, optional>}.
+/* Request JSON: {"messages":[{"role":"system|user|assistant|tool","content":"...",
+   "thinking":"..." (assistant only, optional), "tool_calls":[...] (assistant only, optional),
+   "tool_call_id":"..." (tool only, optional), "name":"..." (tool only, optional)}],
+   "thinking": false, "max_new_tokens": null, "do_sample": null, "temperature": null,
+   "top_p": null, "top_k": null, "repetition_penalty": null, "presence_penalty": null,
+   "frequency_penalty": null, "seed": null, "tools": null, "tool_choice": null,
+   "parallel_tool_calls": null, "response_format": null, "cache": <cache handle, optional>}.
    Omitted or null sampling fields mean greedy decoding without a length limit; seed 42. */
 int32_t q3_request_create(q3_handle model,const q3_json_options*,q3_handle*);
 /* Runs the request on the calling thread until it ends. The callback runs on a model
    thread and borrows its data only for the call; return nonzero to cancel. Do not call
    blocking model, cache or request functions from the callback. */
 int32_t q3_request_execute(q3_handle,q3_update_callback,void*);
+/* Structured-event variant of q3_request_execute (G9.0): emits text_delta, reasoning_delta
+   and tool_call_delta JSON events. Return nonzero from the callback to cancel. */
+int32_t q3_request_execute_v2(q3_handle,q3_event_callback,void*);
 /* Thread-safe; the running execute returns with finish_reason "cancelled". */
 int32_t q3_request_cancel(q3_handle);
-/* After execute: caller-owned JSON with text, thinking, finish_reason and statistics. */
+/* After execute: caller-owned JSON with text, thinking, tool_calls, finish_reason and statistics. */
 int32_t q3_request_result(q3_handle,char**);
 int32_t q3_request_release(q3_handle);
 
