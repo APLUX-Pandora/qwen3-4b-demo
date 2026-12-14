@@ -71,7 +71,14 @@ Run it from the Demo root after [Install](../README.md#1-install) and [Get the m
 | `return_audio` | `bool` | `False` | | This model answers in text; `True` raises `UnsupportedFeatureError` |
 | `past_key_values` | `DynamicCache` or `None` | `None` | | Continue a conversation; see [Advanced](#advanced) |
 
-Recommended settings of Qwen3-4B, passed explicitly in every example: without thinking `do_sample=True, temperature=0.7, top_p=0.8, top_k=20`; with thinking `do_sample=True, temperature=0.6, top_p=0.95, top_k=20`. The SDK defaults above (greedy, no length limit) are the same for every Pandora LM SDK.
+The SDK defaults above (greedy decoding, no length limit) are the same for every Pandora LM SDK and do not read `models.json` automatically. Recommended sampling settings of Qwen3-4B from [Qwen/Qwen3-4B](https://huggingface.co/Qwen/Qwen3-4B) (`README.md` Best Practices and `generation_config.json`, also recorded in `models.json` under `recommended_generation`) are passed explicitly with `do_sample=True` in every example:
+
+| Mode | `temperature` | `top_p` | `top_k` |
+| --- | --- | --- | --- |
+| Non-Thinking (`thinking=False`, `default`) | 0.7 | 0.8 | 20 |
+| Thinking (`thinking=True`, `thinking`) | 0.6 | 0.95 | 20 |
+
+Upstream does not fix `repetition_penalty` or `presence_penalty` by default; if endless repetition occurs, upstream suggests tuning `presence_penalty` between `0` and `2` (for example `1.5`).
 
 The penalties look at the last 64 tokens of the request: its whole input as the chat template renders it (system prompt, earlier turns in the cache, this message), then the answer. `repetition_penalty` counts all of them, `presence_penalty` and `frequency_penalty` only the answer's. Every request starts from its own settings and seed; nothing carries over from an earlier one.
 

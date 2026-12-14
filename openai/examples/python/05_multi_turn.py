@@ -21,18 +21,27 @@ client = OpenAI(base_url=BASE_URL, api_key=API_KEY)
 
 
 def ask(conversation_id, question, instructions=None, max_output_tokens=128):
-    kwargs = {
-        "model": MODEL,
-        "conversation": conversation_id,
-        "input": question,
-        "max_output_tokens": max_output_tokens,
-        "temperature": 0.7,
-        "top_p": 0.8,
-        "extra_body": {"top_k": 20},
-    }
     if instructions is not None:
-        kwargs["instructions"] = instructions
-    response = client.responses.create(**kwargs)
+        response = client.responses.create(
+            model=MODEL,
+            conversation=conversation_id,
+            input=question,
+            instructions=instructions,
+            max_output_tokens=max_output_tokens,
+            temperature=0.7,
+            top_p=0.8,
+            extra_body={"top_k": 20},
+        )
+    else:
+        response = client.responses.create(
+            model=MODEL,
+            conversation=conversation_id,
+            input=question,
+            max_output_tokens=max_output_tokens,
+            temperature=0.7,
+            top_p=0.8,
+            extra_body={"top_k": 20},
+        )
     print(f"User: {question}")
     print(f"Assistant: {response.output_text}")
     print(f"  (cached_tokens={response.usage.input_tokens_details.cached_tokens})")

@@ -88,12 +88,14 @@ with LanguageModel.from_pretrained("models") as model:
     print(result.text, result.finish_reason)
 ```
 
-Recommended sampling settings of Qwen3-4B (pass them with `do_sample=True`):
+Recommended sampling settings of Qwen3-4B from [Qwen/Qwen3-4B](https://huggingface.co/Qwen/Qwen3-4B) (`README.md` Best Practices and `generation_config.json`; pass them with `do_sample=True`, also recorded in `models.json` under `recommended_generation`):
 
 | Mode | `temperature` | `top_p` | `top_k` |
 | --- | --- | --- | --- |
-| Without thinking (`thinking=False`) | 0.7 | 0.8 | 20 |
-| Thinking (`thinking=True`) | 0.6 | 0.95 | 20 |
+| Non-Thinking (`thinking=False`, `default`) | 0.7 | 0.8 | 20 |
+| Thinking (`thinking=True`, `thinking`) | 0.6 | 0.95 | 20 |
+
+Upstream does not fix `repetition_penalty` or `presence_penalty` by default; if endless repetition occurs, upstream suggests tuning `presence_penalty` between `0` and `2` (for example `1.5`).
 
 For thinking see [01_text_chat.py](examples/python/01_text_chat.py) (`--thinking`). Omitting `max_new_tokens` and the sampling arguments uses the SDK defaults: greedy decoding and no length limit, until the end of the answer or of the context. Pass `max_concurrency=N` to `from_pretrained()` to serve several conversations at once on one loaded model; see [06_concurrency.py](examples/python/06_concurrency.py). Only one conversation stays on the NPU at a time; the others wait in CPU memory and take turns, so total speed does not grow with N.
 

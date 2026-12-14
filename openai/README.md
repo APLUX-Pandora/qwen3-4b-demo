@@ -84,7 +84,7 @@ Runnable: [05_multi_turn.py](examples/python/05_multi_turn.py) saves one and pri
 
 Open the printed `https://<device-ip>:7860/?token=…` address on your computer and accept the certificate warning once.
 The page takes text, streams the reply, renders Markdown offline, shows the reasoning when thinking is switched on, lets you reset the model context while keeping the chat log on screen, and keeps your conversations.
-It sends the recommended settings without thinking, `temperature 0.7`, `top_p 0.8` and `top_k 20`, set in [serve.py](serve.py); you can change them on the page.
+It sends the recommended Non-Thinking settings (`temperature 0.7`, `top_p 0.8`, `top_k 20`) by default and switches automatically to the Thinking preset (`temperature 0.6`, `top_p 0.95`, `top_k 20`) when you toggle Thinking on, configured in [serve.py](serve.py); you can also override them on the page.
 `--max-tokens N` sets the longest reply on the page (default `0`): `--max-tokens 0` lets a reply run to its end or to the
 remaining context.
 
@@ -114,11 +114,13 @@ python openai/examples/python/01_text_chat.py
 - One request at a time by default; up to 16 wait in order for 300 s. `--max-concurrency N` (up to 64) runs up to N conversations at the same time on one loaded model. Only one conversation stays on the NPU at a time; the others wait in CPU memory and take turns, so total speed does not grow with N.
 - Asynchronous loading is off by default. Pass `--async-init` to `sh openai/start.sh` (or `openai/serve.py`) to load with `async_init=True` and speed up multi-shard model initialization.
 
-Recommended sampling settings:
+Recommended sampling settings from [Qwen/Qwen3-4B](https://huggingface.co/Qwen/Qwen3-4B) (`README.md` Best Practices and `generation_config.json`, also recorded in `models.json` under `recommended_generation`):
 
 | Mode | `temperature` | `top_p` | `top_k` |
 | --- | --- | --- | --- |
-| Without thinking | 0.7 | 0.8 | 20 |
-| Thinking (`reasoning_effort` other than `none`) | 0.6 | 0.95 | 20 |
+| Non-Thinking (`default`) | 0.7 | 0.8 | 20 |
+| Thinking (`reasoning_effort` other than `none`, `thinking`) | 0.6 | 0.95 | 20 |
+
+Upstream does not fix `repetition_penalty` or `presence_penalty` by default; if endless repetition occurs, upstream suggests tuning `presence_penalty` between `0` and `2` (for example `1.5`).
 
 See [HTTP_API.md](HTTP_API.md) for every endpoint, field and error.

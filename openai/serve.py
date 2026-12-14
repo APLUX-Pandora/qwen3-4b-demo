@@ -43,7 +43,9 @@ def main():
     parser.add_argument("--tls-key", default=None)
     args = parser.parse_args()
 
-    # The page sends the recommended non-thinking sampling settings of Qwen3-4B (temperature 0.7, top_p 0.8, top_k 20);
+    # The page sends the recommended non-thinking sampling settings of Qwen3-4B by default
+    # (temperature 0.7, top_p 0.8, top_k 20) and switches to the recommended thinking preset
+    # (temperature 0.6, top_p 0.95, top_k 20) when Thinking is toggled on;
     # API requests that omit them use the SDK defaults (greedy decoding, unlimited length).
     web = WebConfig(
         title="Qwen3-4B",
@@ -52,6 +54,11 @@ def main():
         temperature=0.7,
         top_p=0.8,
         top_k=20,
+        thinking_generation={
+            "temperature": 0.6,
+            "top_p": 0.95,
+            "top_k": 20,
+        },
         examples=[
             {"title": "Introduce LLMs", "text": "Give me a short introduction to large language models."},
             {"title": "Logic puzzle", "text": "A farmer has 17 sheep. All but 9 run away. How many sheep are left?"},
