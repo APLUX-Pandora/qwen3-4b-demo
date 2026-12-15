@@ -25,7 +25,7 @@ Run it from the Demo root after [Install](../README.md#1-install) and [Get the m
 
 | Name | Signature | Returns | Purpose |
 | --- | --- | --- | --- |
-| `LanguageModel.from_pretrained` | `(model_dir, *, runtime=None, max_concurrency=1, async_init=False)` | `LanguageModel` | Load a model folder |
+| `LanguageModel.from_pretrained` | `(model_dir, *, runtime=None, max_concurrency=1, async_init=True)` | `LanguageModel` | Load a model folder |
 | `generate` | `(messages, *, tools=None, tool_choice=None, parallel_tool_calls=None, response_format=None, max_new_tokens=None, do_sample=None, temperature=None, top_p=None, top_k=None, repetition_penalty=None, presence_penalty=None, frequency_penalty=None, seed=None, thinking=False, return_audio=False, past_key_values=None)` | `GenerationResult` | Answer the last user or tool message |
 | `generate_stream` | same as `generate` | stream of `GenerationUpdate` | Answer piece by piece; `stream.result` holds the `GenerationResult` |
 | `count_tokens` | `(messages, *, tools=None, tool_choice=None, parallel_tool_calls=None, response_format=None, thinking=False, return_audio=False, past_key_values=None, max_new_tokens=None)` | read-only mapping | Plan the context budget (including `tools` prompt overhead) without running the model |
@@ -51,7 +51,7 @@ Run it from the Demo root after [Install](../README.md#1-install) and [Get the m
 | `model_dir` | `str` or `os.PathLike` | required | local folder | The folder with `models.json`, the shared files and the target for this device |
 | `runtime` | `Runtime` or `None` | `None` | | `None` uses the default hardware settings; see [Runtime](RUNTIME_API.md) |
 | `max_concurrency` | `int` | `1` | 1–64 | How many requests run at the same time on this one loaded model. With `1`, requests from several threads wait in order. With more, they take turns on the NPU: one conversation stays on the NPU at a time and the others wait in CPU memory, so total speed does not grow with N. Every request gets the same answer it would get alone. |
-| `async_init` | `bool` | `False` | | When `True`, enables asynchronous multi-shard initialization in memory to speed up model loading; single-shard models or platforms without async support fall back to synchronous loading. Non-bool values raise `InputError`. The active state is exposed in `model.capabilities["async_init"]`. |
+| `async_init` | `bool` | `True` | | When `True`, enables asynchronous multi-shard initialization in memory to speed up model loading; single-shard models or platforms without async support fall back to synchronous loading. Non-bool values raise `InputError`. The active state is exposed in `model.capabilities["async_init"]`. |
 
 ### `generate` and `generate_stream`
 
@@ -149,7 +149,7 @@ with LanguageModel.from_pretrained("models") as model:
 
 **Concurrent conversations.** With `max_concurrency=N`, up to N requests from different threads run at the same time, each with its own cache; one cache serves one request at a time. Only one conversation stays on the NPU at a time; the others wait in CPU memory and are swapped in when their turn comes, so total speed does not grow with N. See [06_concurrency.py](../examples/python/06_concurrency.py).
 
-**Asynchronous loading.** Pass `async_init=True` to `LanguageModel.from_pretrained()` to speed up multi-shard model initialization in memory without changing the model package or generation results. It is off (`False`) by default; check `model.capabilities["async_init"]`. See [01_text_chat.py](../examples/python/01_text_chat.py).
+**Asynchronous loading.** Pass `async_init=True` to `LanguageModel.from_pretrained()` to speed up multi-shard model initialization in memory without changing the model package or generation results. It is on (`True`) by default (pass `async_init=False` to disable); check `model.capabilities["async_init"]`. See [01_text_chat.py](../examples/python/01_text_chat.py).
 
 **Tool calling and structured output.** `model.capabilities` reports `tools=True`, `parallel_tool_calls=True`, `tool_format="qwen3"`, and `response_format=("text", "json_object", "json_schema")`. Both work with `thinking=False` and `thinking=True` (reasoning runs unconstrained before `</think>`, after which tool/JSON grammar constraints engage). When `past_key_values=cache` is used and a turn ends with `finish_reason="tool_calls"`, the tool call is committed to the KV cache so the follow-up `role="tool"` turn reuses the cached prefix (`cached_tokens > 0`). Omitting `tools` and `response_format` adds zero overhead. See [07_tool_calling.py](../examples/python/07_tool_calling.py).
 

@@ -10,7 +10,7 @@ On the device, from the Demo root, after [Install](../README.md#1-install) and [
 ```bash
 sh openai/start.sh                # API + Web page (default)
 sh openai/start.sh --no-web       # API only
-sh openai/start.sh --async-init   # faster multi-shard model loading (off by default)
+sh openai/start.sh --no-async-init   # disable asynchronous multi-shard loading (on by default)
 ```
 
 Leave it running. In a second terminal on the device, enter the Demo root, activate the environment and call it with curl:
@@ -130,7 +130,7 @@ python openai/examples/python/01_text_chat.py
 - System prompt: empty by default. Set one with a first `system` or `developer` message in Chat Completions, or `instructions` in Responses.
 - Sampling and length: requests without sampling fields or `max_tokens` decode greedily without a length limit. Recommended values are in the table below.
 - One request at a time by default; up to 16 wait in order for 300 s. `--max-concurrency N` (up to 64) runs up to N conversations at the same time on one loaded model. Only one conversation stays on the NPU at a time; the others wait in CPU memory and take turns, so total speed does not grow with N.
-- Asynchronous loading is off by default. Pass `--async-init` to `sh openai/start.sh` (or `openai/serve.py`) to load with `async_init=True` and speed up multi-shard model initialization.
+- Asynchronous loading (`async_init=True`) is enabled by default to speed up multi-shard model initialization. Pass `--no-async-init` to `sh openai/start.sh` (or `openai/serve.py`) to force synchronous loading.
 
 Recommended sampling settings from [Qwen/Qwen3-4B](https://huggingface.co/Qwen/Qwen3-4B) (`README.md` Best Practices and `generation_config.json`, also recorded in `models.json` under `recommended_generation`):
 

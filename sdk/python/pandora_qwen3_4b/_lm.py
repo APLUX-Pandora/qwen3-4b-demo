@@ -393,7 +393,7 @@ class LanguageModel:
         raise TypeError("Use LanguageModel.from_pretrained")
 
     @classmethod
-    def from_pretrained(cls, model_dir, *, runtime=None, max_concurrency=1, async_init=False):
+    def from_pretrained(cls, model_dir, *, runtime=None, max_concurrency=1, async_init=True):
         if runtime is not None and not isinstance(runtime, Runtime):
             raise InputError("runtime must be a pandora_runtime Runtime")
         if type(max_concurrency) is not int or not 1 <= max_concurrency <= 64:
