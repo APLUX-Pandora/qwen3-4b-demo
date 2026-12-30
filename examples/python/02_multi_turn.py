@@ -5,7 +5,7 @@ from pathlib import Path
 
 from pandora_qwen3_4b import DynamicCache, LanguageModel
 
-MODELS = Path(__file__).resolve().parents[2] / "models"
+MODEL_FILE = Path(__file__).resolve().parents[2] / "models" / "targets" / "pnpu" / "Qwen3-4B-Q4_K_M.pnpu"
 
 
 def ask(model, cache, text, system=None, max_new_tokens=128):
@@ -33,7 +33,7 @@ def ask(model, cache, text, system=None, max_new_tokens=128):
 
 folder = Path(tempfile.mkdtemp()) / "conversation"
 try:
-    with LanguageModel.from_pretrained(MODELS) as model:
+    with LanguageModel.from_pretrained(MODEL_FILE) as model:
         with DynamicCache() as cache:
             ask(model, cache, "My name is Lin and I live in Shanghai.", system="You are a concise assistant.")
             ask(model, cache, "What is my name?")

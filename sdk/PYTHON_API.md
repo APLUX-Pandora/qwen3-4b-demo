@@ -7,7 +7,9 @@
 ```python
 from pandora_qwen3_4b import LanguageModel
 
-with LanguageModel.from_pretrained("models") as model:
+with LanguageModel.from_pretrained(
+    "models/targets/pnpu/Qwen3-4B-Q4_K_M.pnpu",
+) as model:
     result = model.generate(
         [{"role": "user", "content": "Give me a short introduction to large language models."}],
         max_new_tokens=512,
@@ -25,8 +27,8 @@ Run it from the Demo root after [Install](../README.md#1-install) and [Get the m
 
 | Name | Signature | Returns | Purpose |
 | --- | --- | --- | --- |
-| `LanguageModel.from_pretrained` | `(model_dir, *, runtime=None, max_concurrency=1, async_init=True)` | `LanguageModel` | Load a model folder |
-| `generate` | `(messages, *, tools=None, tool_choice=None, parallel_tool_calls=None, response_format=None, max_new_tokens=None, do_sample=None, temperature=None, top_p=None, top_k=None, repetition_penalty=None, presence_penalty=None, frequency_penalty=None, seed=None, thinking=False, return_audio=False, past_key_values=None)` | `GenerationResult` | Answer the last user or tool message |
+| `LanguageModel.from_pretrained` | `(model_file, *, context_length="auto", kv_cache_type="auto", runtime=None, max_concurrency=1, async_init=True, load_threads=3)` | `LanguageModel` | Load an encrypted `.pnpu` model file |
+| `generate` | `(messages, *, tools=None, tool_choice=None, parallel_tool_calls=None, response_format=None, max_new_tokens=None, do_sample=None, temperature=None, top_p=None, top_k=None, repetition_penalty=None, presence_penalty=None, frequency_penalty=None, seed=None, prefill_error_threshold=None, thinking=False, return_audio=False, past_key_values=None)` | `GenerationResult` | Answer the last user or tool message |
 | `generate_stream` | same as `generate` | stream of `GenerationUpdate` | Answer piece by piece; `stream.result` holds the `GenerationResult` |
 | `count_tokens` | `(messages, *, tools=None, tool_choice=None, parallel_tool_calls=None, response_format=None, thinking=False, return_audio=False, past_key_values=None, max_new_tokens=None)` | read-only mapping | Plan the context budget (including `tools` prompt overhead) without running the model |
 | `capabilities` | property | read-only mapping | What this model supports and its limits |
@@ -40,7 +42,7 @@ Run it from the Demo root after [Install](../README.md#1-install) and [Get the m
 | `DynamicCache.reset` | `()` | `None` | Clear the conversation (including system prompt) without touching the NPU |
 | `DynamicCache.close` | `()` | `None` | Release the cache; safe to call twice |
 
-`Runtime`, `CpuOptions` and `QnnOptions` are described in [Runtime](RUNTIME_API.md).
+`Runtime`, `CpuOptions` and `PnpuOptions` are described in [Runtime](RUNTIME_API.md).
 
 ## Parameters
 
@@ -48,10 +50,15 @@ Run it from the Demo root after [Install](../README.md#1-install) and [Get the m
 
 | Parameter | Type | Default | Range / unit | Meaning |
 | --- | --- | --- | --- | --- |
-| `model_dir` | `str` or `os.PathLike` | required | local folder | The folder with `models.json`, the shared files and the target for this device |
-| `runtime` | `Runtime` or `None` | `None` | | `None` uses the default hardware settings; see [Runtime](RUNTIME_API.md) |
-| `max_concurrency` | `int` | `1` | 1–64 | How many requests run at the same time on this one loaded model. With `1`, requests from several threads wait in order. With more, they take turns on the NPU: one conversation stays on the NPU at a time and the others wait in CPU memory, so total speed does not grow with N. Every request gets the same answer it would get alone. |
-| `async_init` | `bool` | `True` | | When `True`, enables asynchronous multi-shard initialization in memory to speed up model loading; single-shard models or platforms without async support fall back to synchronous loading. Non-bool values raise `InputError`. The active state is exposed in `model.capabilities["async_init"]`. |
+| `model_file` | `str` or `os.PathLike` | required | local `.pnpu` path | Encrypted `.pnpu` model package path; unencrypted model files and tampered packages raise `InputError`. |
+| `context_length` | `int` or `"auto"` | `"auto"` (8192) | 512 to model max | Context window in tokens. |
+| `kv_cache_type` | `str` | `"auto"` (`"q8_0"`) | `"auto"`, `"q8_0"`, `"f16"` | KV cache precision. `"auto"` resolves to `"q8_0"`. |
+| `runtime` | `Runtime` or `None` | `None` | | `None` uses the default hardware settings; see [Runtime](RUNTIME_API.md). Passing incompatible runtime options raises `UnsupportedFeatureError`. |
+| `max_concurrency` | `int` | `1` | 1–64 | How many requests run at the same time on this one loaded model. With `1`, requests from several threads wait in order. With more, they interleave across slots on the NPU. |
+| `async_init` | `bool` | `True` | | When `True`, enables parallel model initialization in memory (`load_threads` threads); pass `async_init=False` to load single-threaded. Non-bool values raise `InputError`. The active state is exposed in `model.capabilities["async_init"]`. |
+| `load_threads` | `int` | `3` | 1–32 | Parallel initialization thread count when `async_init=True`. |
+
+`model.capabilities` includes `"backend": "pnpu"`, `"model_format": "pnpu"`, `"lms_authorized": True`, `"kv_cache_type"`, `"htp_sessions"`, `"context_capacity"`, `"async_init"`, `"load_threads"`, and `"prefill_error_threshold_default": 0`.
 
 ### `generate` and `generate_stream`
 
@@ -71,11 +78,12 @@ Run it from the Demo root after [Install](../README.md#1-install) and [Get the m
 | `presence_penalty` | `float` or `None` | `None`: 0 (off) | −2 to 2 | OpenAI meaning: lowers tokens the answer already used, once; also works with greedy decoding |
 | `frequency_penalty` | `float` or `None` | `None`: 0 (off) | −2 to 2 | OpenAI meaning: lowers tokens by how often the answer used them; also works with greedy decoding |
 | `seed` | `int` or `None` | `None`: 42 | 32-bit signed integer | Random seed of this request; the same seed and input give the same answer, also with `max_concurrency` above 1. No effect on greedy decoding |
+| `prefill_error_threshold` | `int` or `None` | `None`: `0` | 0–99 | Per-request adaptive prefill error threshold (%). `0` disables residual compensation for maximum prefill speed; `1..99` enables adaptive precision (e.g. `10` or `20` for high-precision tasks). Resets to `0` when omitted or `None`. |
 | `thinking` | `bool` | `False` | | `True` lets the model reason first; the reasoning is in `result.thinking`, the answer in `result.text` |
 | `return_audio` | `bool` | `False` | | This model answers in text; `True` raises `UnsupportedFeatureError` |
 | `past_key_values` | `DynamicCache` or `None` | `None` | | Continue a conversation; see [Advanced](#advanced) |
 
-The SDK defaults above (greedy decoding, no length limit) are the same for every Pandora LM SDK and do not read `models.json` automatically. Recommended sampling settings of Qwen3-4B from [Qwen/Qwen3-4B](https://huggingface.co/Qwen/Qwen3-4B) (`README.md` Best Practices and `generation_config.json`, also recorded in `models.json` under `recommended_generation`) are passed explicitly with `do_sample=True` in every example:
+The SDK defaults above (greedy decoding, no length limit) are the same for every Pandora LM SDK. Recommended sampling settings of Qwen3-4B from [Qwen/Qwen3-4B](https://huggingface.co/Qwen/Qwen3-4B) (`README.md` Best Practices and `generation_config.json`, recorded in `models.json` under `recommended_generation`) are passed explicitly with `do_sample=True` in every example:
 
 | Mode | `temperature` | `top_p` | `top_k` |
 | --- | --- | --- | --- |
@@ -90,7 +98,7 @@ Giving `temperature`, `top_p` or `top_k` without `do_sample=True` raises `InputE
 
 ### `count_tokens`
 
-Takes the same `messages`, `tools`, `tool_choice`, `parallel_tool_calls`, `response_format`, `thinking`, `past_key_values` and `max_new_tokens` as `generate`, runs nothing and leaves the cache unchanged. It returns `fits`, `input_tokens`, `cached_tokens`, `new_prefill_tokens`, `reserved_output_tokens`, `context_capacity` and `context_usable_tokens`. `fits=False` means the request would not fit into the usable context (8,160 of 8,192 tokens).
+Takes the same `messages`, `tools`, `tool_choice`, `parallel_tool_calls`, `response_format`, `thinking`, `past_key_values` and `max_new_tokens` as `generate`, runs nothing and leaves the cache unchanged. It returns `fits`, `input_tokens`, `cached_tokens`, `new_prefill_tokens`, `reserved_output_tokens`, `context_capacity` and `context_usable_tokens`. `fits=False` means the request would not fit into the configured context window (default 8,192 tokens).
 
 ## Results and cleanup
 
@@ -103,7 +111,7 @@ Takes the same `messages`, `tools`, `tool_choice`, `parallel_tool_calls`, `respo
 | `audio` | `None` | Always `None` |
 | `tool_calls` | `tuple[dict, ...]` | Parsed tool calls in flat format `({"id": str, "name": str, "arguments": str}, ...)`; empty tuple `()` when none |
 | `finish_reason` | `str` | `"stop"` (end of the answer), `"tool_calls"` (one or more tool calls emitted), `"length"` (`max_new_tokens` reached or the context is full) or `"cancelled"` (stream closed early) |
-| `statistics` | read-only mapping | `context_tokens`, `cached_tokens`, `new_prefill_tokens`, `generated_tokens`, `lm_ttft_ms`, `prefill_tokens_per_second`, `decode_tokens_per_second`, `queue_ms`, `total_native_request_ms`, `context_capacity`, `context_usable_tokens`; with `max_concurrency` above 1 also `slot_switches` and `slot_switch_ms` |
+| `statistics` | read-only mapping | `context_tokens`, `cached_tokens`, `new_prefill_tokens`, `generated_tokens`, `lm_ttft_ms`, `prefill_tokens_per_second`, `decode_tokens_per_second`, `queue_ms`, `total_native_request_ms`, `context_capacity`, `context_usable_tokens`, `prefill_error_threshold` |
 
 ### `GenerationUpdate`
 
@@ -121,21 +129,21 @@ Every error is a `Qwen3Error` with a `category` attribute.
 
 | Exception | When |
 | --- | --- |
-| `InputError` (also a `ValueError`) | Invalid messages or parameters; the conversation does not fit (`code == "context_length_exceeded"`); a cache used with another model or after a failed turn |
-| `UnsupportedFeatureError` | `return_audio=True`, image, audio or video content, or a device SoC this model does not support |
-| `BusyError` | A cache already has an active request; closing a model with open caches or streams |
+| `InputError` (also a `ValueError`) | Invalid messages, parameters, unencrypted or tampered `.pnpu` package; the conversation does not fit (`code == "context_length_exceeded"`); a cache used with another model |
+| `UnsupportedFeatureError` | `return_audio=True`, image, audio or video content, or unsupported Runtime options / NPU device |
+| `BusyError` | A cache already has an active request; closing a model with active requests or streams |
 | `ClosedError` | Using a closed model, cache or stream, or one inherited through `fork()` |
-| `ResourceError` | Missing or wrong model files, a target for another SoC, a snapshot that cannot be read or written |
+| `ResourceError` | Missing or unreadable model file, or a snapshot that cannot be read or written |
 | `AuthorizationError` | The device is not activated (`sudo lms check`) |
 | `BackendError` | The NPU backend failed |
 | `InternalError` | Unexpected internal state |
 
 ### Lifecycle
 
-Load the model once and reuse it. `generate()` returns when the answer is complete. `generate_stream()` returns a stream: iterate it, or call `close()` to stop early; the result then has `finish_reason="cancelled"` and keeps what was delivered. Use the stream in a `with` block so it is closed in any case; a stream dropped without `close()` is cancelled and released when it is garbage-collected. Close in this order: streams, caches, the model, then a Runtime you created. `model.close()` raises `BusyError` while caches of the model are open.
+Load the model once and reuse it. `generate()` returns when the answer is complete. `generate_stream()` returns a stream: iterate it, or call `close()` to stop early; the result then has `finish_reason="cancelled"` and keeps what was delivered. Use the stream in a `with` block so it is closed in any case; a stream dropped without `close()` is cancelled and released when it is garbage-collected. Close in this order: streams, caches, the model, then a Runtime you created. `model.close()` automatically closes any remaining idle caches bound to the model, and raises `BusyError` while streams or requests are still active.
 
 ```python
-with LanguageModel.from_pretrained("models") as model:
+with LanguageModel.from_pretrained("models/targets/pnpu/Qwen3-4B-Q4_K_M.pnpu") as model:
     with model.generate_stream([{"role": "user", "content": "Count from 1 to 100."}]) as stream:
         for update in stream:
             if len(update.text) > 40:
@@ -145,13 +153,13 @@ with LanguageModel.from_pretrained("models") as model:
 
 ## Advanced
 
-**Multi-turn conversations.** Without a cache every call stands alone: pass the whole conversation in `messages`. With `past_key_values=cache` the model keeps the conversation in its KV cache and each call sends only the new user message; the first call may also carry a system message and earlier turns. A turn that ends with `length` or `cancelled` stays in the cache with the part of the answer that was delivered; a failed turn is removed and the cache stays usable. `cache.query()` returns `turns`, `logical_history_tokens`, `system_tokens`, `turn_tokens` (each turn's token count from oldest to newest, with `system_tokens + sum(turn_tokens) == logical_history_tokens`), `context_capacity`, `context_usable_tokens`, `remaining_tokens` and `valid`; a new cache not yet used with a model reports `context_capacity`, `context_usable_tokens` and `remaining_tokens` as `None` (unknown). When the conversation is full, requests raise `InputError` with `code == "context_length_exceeded"`; the SDK never drops turns by itself. `cache.save(path)` writes a new folder and `DynamicCache.load(path, model)` restores it, also in another process. `cache.rebuild(system=..., retain_from_turn=N)` returns a new cache with a different system prompt (`None`: the default, which is empty) and the turns from `N` on. `cache.reset()` clears the conversation (including system prompt) immediately without touching the NPU and restores `valid=True`, so the next call starts a fresh turn or seeds a trimmed history; calling it while a request is active raises `BusyError`. See [05_multi_turn.py](../examples/python/05_multi_turn.py).
+**Multi-turn conversations.** Without a cache every call stands alone: pass the whole conversation in `messages`. With `past_key_values=cache` the model keeps the conversation in its KV cache and each call sends only the new user message; the first call may also carry a system message and earlier turns. A turn that ends with `length` or `cancelled` stays in the cache with the part of the answer that was delivered; a failed turn is removed and the cache stays usable. `cache.query()` returns `turns`, `logical_history_tokens`, `system_tokens`, `turn_tokens` (each turn's token count from oldest to newest, with `system_tokens + sum(turn_tokens) == logical_history_tokens`), `context_capacity`, `context_usable_tokens`, `remaining_tokens` and `valid`; a new cache not yet used with a model reports `context_capacity`, `context_usable_tokens` and `remaining_tokens` as `None` (unknown). When the conversation is full, requests raise `InputError` with `code == "context_length_exceeded"`; the SDK never drops turns by itself. `cache.save(path)` writes a new folder and `DynamicCache.load(path, model)` restores it, also in another process. `cache.rebuild(system=..., retain_from_turn=N)` returns a new cache with a different system prompt (`None`: the default, which is empty) and the turns from `N` on. `cache.reset()` clears the conversation (including system prompt) immediately without touching the NPU and restores `valid=True`, so the next call starts a fresh turn or seeds a trimmed history; calling it while a request is active raises `BusyError`. See [02_multi_turn.py](../examples/python/02_multi_turn.py).
 
-**Concurrent conversations.** With `max_concurrency=N`, up to N requests from different threads run at the same time, each with its own cache; one cache serves one request at a time. Only one conversation stays on the NPU at a time; the others wait in CPU memory and are swapped in when their turn comes, so total speed does not grow with N. See [06_concurrency.py](../examples/python/06_concurrency.py).
+**Concurrent conversations.** With `max_concurrency=N`, up to N requests from different threads run at the same time, each with its own cache; one cache serves one request at a time. See [03_concurrency.py](../examples/python/03_concurrency.py).
 
-**Asynchronous loading.** Pass `async_init=True` to `LanguageModel.from_pretrained()` to speed up multi-shard model initialization in memory without changing the model package or generation results. It is on (`True`) by default (pass `async_init=False` to disable); check `model.capabilities["async_init"]`. See [01_text_chat.py](../examples/python/01_text_chat.py).
+**Parallel initialization.** `async_init=True` (default) loads the model in parallel using `load_threads` (default `3`); pass `async_init=False` for single-threaded initialization. Check `model.capabilities["async_init"]` and `model.capabilities["load_threads"]`. See [01_text_chat.py](../examples/python/01_text_chat.py).
 
-**Tool calling and structured output.** `model.capabilities` reports `tools=True`, `parallel_tool_calls=True`, `tool_format="qwen3"`, and `response_format=("text", "json_object", "json_schema")`. Both work with `thinking=False` and `thinking=True` (reasoning runs unconstrained before `</think>`, after which tool/JSON grammar constraints engage). When `past_key_values=cache` is used and a turn ends with `finish_reason="tool_calls"`, the tool call is committed to the KV cache so the follow-up `role="tool"` turn reuses the cached prefix (`cached_tokens > 0`). Omitting `tools` and `response_format` adds zero overhead. See [07_tool_calling.py](../examples/python/07_tool_calling.py).
+**Tool calling and structured output.** `model.capabilities` reports `tools=True`, `parallel_tool_calls=True`, `tool_format="qwen3"`, and `response_format=("text", "json_object", "json_schema")`. Both work with `thinking=False` and `thinking=True` (reasoning runs unconstrained before `</think>`, after which tool/JSON grammar constraints engage). When `past_key_values=cache` is used and a turn ends with `finish_reason="tool_calls"`, the tool call is committed to the KV cache so the follow-up `role="tool"` turn reuses the cached prefix (`cached_tokens > 0`). Omitting `tools` and `response_format` adds zero overhead. See [04_tool_calling.py](../examples/python/04_tool_calling.py).
 
 **Thinking.** With `thinking=True` the stream delivers the reasoning in `thinking_delta` first, then the answer in `delta`. See [01_text_chat.py](../examples/python/01_text_chat.py) (`--thinking`).
 

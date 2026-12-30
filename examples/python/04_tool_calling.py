@@ -4,7 +4,7 @@ from pathlib import Path
 
 from pandora_qwen3_4b import DynamicCache, LanguageModel
 
-MODELS = Path(__file__).resolve().parents[2] / "models"
+MODEL_FILE = Path(__file__).resolve().parents[2] / "models" / "targets" / "pnpu" / "Qwen3-4B-Q4_K_M.pnpu"
 TOOL_QUESTION = "What is the current weather in Shanghai in celsius?"
 SCHEMA_QUESTION = "Extract the city, country, and population_millions for Tokyo."
 
@@ -58,7 +58,7 @@ def run_tool(name, arguments_json):
 
 
 def main():
-    with LanguageModel.from_pretrained(MODELS) as model:
+    with LanguageModel.from_pretrained(MODEL_FILE) as model:
         print("=== Part 1: Two-turn tool calling (DynamicCache) ===")
         with DynamicCache() as cache:
             print(f"User: {TOOL_QUESTION}")

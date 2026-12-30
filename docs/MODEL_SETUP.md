@@ -4,32 +4,40 @@
 
 - A compatible Linux device with Aidlux LMS (`sudo lms check` returns true), drivers, DSP firmware and BSP/FastRPC support.
 - Python 3.10–3.12 in the Demo environment (see [Install](../README.md#1-install)).
-- The SDK includes its QNN runtime libraries. Do not install QNN separately or set QNN paths.
-- About 3 GB of free memory for one loaded model, and about 4.5 GB of disk for the shared files and one target.
+- The SDK includes its PNPU runtime libraries. Do not install separate runtime libraries or set custom DSP paths.
+- About 3 GB of free memory for one loaded model, and about 2.5 GB of disk for one `.pnpu` package.
 
 ## Targets
 
-Pick the folder for your device's SoC:
+A single encrypted `.pnpu` package works across all four supported SoCs below (QCS6490 is not supported):
 
 | SoC | Target folder |
 | --- | --- |
-| QCS8550 | `qcs8550_qnn248` |
-| QCS9075 (IQ9) | `qcs9075_qnn248` |
-| QCS8625 | `qcs8625_qnn248` |
-| QCS8275 (IQ8) | `qcs8275_qnn248` |
+| QCS8550 | `targets/pnpu` |
+| QCS9075 (IQ9) | `targets/pnpu` |
+| QCS8625 | `targets/pnpu` |
+| QCS8275 (IQ8) | `targets/pnpu` |
 
-To read the SoC on the device, run `cat /sys/devices/soc0/soc_id`: 603 is QCS8550, 676 is QCS9075, 702 is QCS8625 and 675 is QCS8275. On QCS8275 the SDK also accepts the `qcs8625_qnn248` folder.
+Available `.pnpu` variants under `targets/pnpu/`:
+
+| Variant | File | Size |
+| --- | --- | --- |
+| `Q4_K_M` (recommended) | `targets/pnpu/Qwen3-4B-Q4_K_M.pnpu` | ~2.34 GiB |
+| `Q4_0` (faster, smaller) | `targets/pnpu/Qwen3-4B-Q4_0.pnpu` | ~2.21 GiB |
 
 ## Download
 
-From the Demo root, in the activated environment, download the shared resources once and then one target:
+From the Demo root, in the activated environment, download the recommended `Q4_K_M` package (run `hf auth login` first if the repository is private):
 
 ```bash
-hf download APLUX-Pandora/Qwen3-4B --local-dir models --exclude "targets/*" --exclude "media/*" --exclude README.md --exclude .gitattributes
-hf download APLUX-Pandora/Qwen3-4B --local-dir models --include "targets/<target-folder>/*"
+hf download APLUX-Pandora/Qwen3-4B --local-dir models --include "targets/pnpu/Qwen3-4B-Q4_K_M.pnpu"
 ```
 
-Run `hf auth login` first if the repository is private. Keep one target per model folder: to switch devices, move the old `targets/` folder out or download into a new folder.
+Or download the faster, smaller `Q4_0` variant:
+
+```bash
+hf download APLUX-Pandora/Qwen3-4B --local-dir models --include "targets/pnpu/Qwen3-4B-Q4_0.pnpu"
+```
 
 ## Folder layout
 
@@ -37,30 +45,21 @@ After the download, `models/` looks like this:
 
 ```text
 models/
-  models.json
-  SHA256SUMS
-  NOTICE
-  LICENSES/
-  tokenizer.json
-  embedding.bin
-  prefix/
-    kv-cache.primary.qnn-htp
   targets/
-    <target-folder>/
-      decoder_1_of_3.bin.aidem … decoder_3_of_3.bin.aidem
+    pnpu/
+      Qwen3-4B-Q4_K_M.pnpu   # recommended
+      Qwen3-4B-Q4_0.pnpu     # optional (faster, smaller)
 ```
 
-The SDK reads `models.json`, checks that the shared resources and one complete target are present, and reports what is missing. `hf download` verifies each large file's checksum.
+Pass the `.pnpu` path explicitly via `LanguageModel.from_pretrained("models/targets/pnpu/Qwen3-4B-Q4_K_M.pnpu")` (Python SDK) or `--model-file models/targets/pnpu/Qwen3-4B-Q4_K_M.pnpu` (OpenAI server / Web Demo). `hf download` verifies the file's checksum.
 
-The encrypted model files carry the model's Genie and HTP settings; there is nothing to configure. The SDK checks that the package is for the device's SoC and that `tokenizer.json` matches the one in the package.
+All `.pnpu` packages are fully encrypted and require live Aidlux LMS authorization (`sudo lms check`); unencrypted model files and tampered packages are rejected at load time.
 
 ## Troubleshooting
 
 | Message or symptom | What to do |
 | --- | --- |
-| `This board (soc_id …) is not supported; targets: …` | The device's SoC is not one this model supports; use a device from the [targets table](#targets). |
-| `No complete … target in …` | Download the target folder for this SoC into the same model folder (see the [targets table](#targets)). |
-| `Model package is for …, not …` | The target folder belongs to another SoC. Download the right one into a fresh model folder. |
-| `tokenizer.json differs from the model package` | Download the shared files again with the first command. |
+| `Model file does not exist or is unreadable` | Download `targets/pnpu/Qwen3-4B-Q4_K_M.pnpu` into `models/` or verify the `--model-file` path. |
+| `Only encrypted .pnpu model packages are accepted` or authentication failure | Use an unmodified `.pnpu` package downloaded from `APLUX-Pandora/Qwen3-4B`; unencrypted model files are rejected. |
 | Loading fails with an authorization error | Check that `sudo lms check` returns true on the device. |
-| `context length exceeded` | The conversation no longer fits into 8,160 tokens. Start a new conversation, or rebuild the cache with fewer turns. |
+| `context length exceeded` | The conversation no longer fits into the configured context window (default 8,192 tokens). Start a new conversation, reset the cache, or rebuild it with fewer turns. |

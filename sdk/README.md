@@ -1,6 +1,6 @@
 # Qwen3-4B SDK
 
-Load the encrypted Qwen3-4B model and generate text answers, with an optional thinking mode, from ordered chat messages.
+Load the encrypted Qwen3-4B `.pnpu` model and generate text answers, with an optional thinking mode, from ordered chat messages.
 
 ## What's included
 
@@ -8,7 +8,7 @@ Load the encrypted Qwen3-4B model and generate text answers, with an optional th
 | --- | --- |
 | `pandora_qwen3_4b/` | Python package (`from pandora_qwen3_4b import LanguageModel`) |
 | `include/` | C header |
-| `lib/` | Prebuilt native library with its QNN runtime |
+| `lib/` | Prebuilt native library (`libqwen3_4b.so`) and Hexagon DSP skeletons in `lib/pnpu/` |
 | `SHA256SUMS` | Checksums of the shipped files |
 
 ## Install
@@ -24,13 +24,26 @@ The device must pass `sudo lms check`. The SDK does not install LMS or drivers a
 
 ## Usage
 
+Omitting sampling parameters defaults to greedy decoding. Recommended sampling profiles (from `models.json`):
+
+| Mode | `do_sample` | `temperature` | `top_p` | `top_k` |
+| --- | --- | --- | --- | --- |
+| Non-thinking (`thinking=False`) | `True` | `0.7` | `0.8` | `20` |
+| Thinking (`thinking=True`) | `True` | `0.6` | `0.95` | `20` |
+
+If endless repetitions occur, you may optionally pass `presence_penalty` between `0` and `2` (for example `1.5`).
+
 ```python
 from pandora_qwen3_4b import LanguageModel
 
-with LanguageModel.from_pretrained("models") as model:
+with LanguageModel.from_pretrained(
+    "models/targets/pnpu/Qwen3-4B-Q4_K_M.pnpu",
+    context_length=8192,
+) as model:
     result = model.generate(
         [{"role": "user", "content": "Give me a short introduction to large language models."}],
         max_new_tokens=512,
+        thinking=False,  # set True with temperature=0.6, top_p=0.95 to enable thinking (read result.thinking)
         do_sample=True,
         temperature=0.7,
         top_p=0.8,

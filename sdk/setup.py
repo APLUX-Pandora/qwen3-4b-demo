@@ -25,7 +25,7 @@ class Build(build_py):
         destination.mkdir(parents=True, exist_ok=True)
         for name in ("libqwen3_4b.so", "LICENSE"):
             shutil.copyfile(library_dir / name, destination / name)
-        shutil.copytree(library_dir / "qnn248", destination / "qnn248")
+        shutil.copytree(library_dir / "pnpu", destination / "pnpu")
 
     def get_outputs(self, include_bytecode=1):
         outputs = super().get_outputs(include_bytecode)

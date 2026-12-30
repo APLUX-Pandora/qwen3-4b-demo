@@ -1,14 +1,13 @@
 """Stream a text reply with optional thinking mode (--thinking).
 
-Pass async_init=True to LanguageModel.from_pretrained() for faster multi-shard loading
-(off by default).
+Parallel initialization is enabled by default (async_init=True); pass async_init=False to disable.
 """
 import argparse
 from pathlib import Path
 
 from pandora_qwen3_4b import LanguageModel
 
-MODELS = Path(__file__).resolve().parents[2] / "models"
+MODEL_FILE = Path(__file__).resolve().parents[2] / "models" / "targets" / "pnpu" / "Qwen3-4B-Q4_K_M.pnpu"
 TEXT_QUESTION = "Give me a short introduction to large language models."
 THINKING_QUESTION = "A farmer has 17 sheep. All but 9 run away. How many sheep are left?"
 
@@ -19,8 +18,8 @@ def main():
     args = parser.parse_args()
 
     question = THINKING_QUESTION if args.thinking else TEXT_QUESTION
-    # Pass async_init=True for faster multi-shard model loading (default: False).
-    with LanguageModel.from_pretrained(MODELS) as model:
+    # Parallel initialization is enabled by default (async_init=True).
+    with LanguageModel.from_pretrained(MODEL_FILE) as model:
         messages = [{"role": "user", "content": question}]
         if args.thinking:
             print("Thinking: ", end="", flush=True)

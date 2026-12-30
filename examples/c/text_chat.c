@@ -1,5 +1,5 @@
 /* Ask one question through the C ABI and stream the answer.
-   Usage: examples/c/text_chat [model-dir] [question] */
+   Usage: examples/c/text_chat [model-file] [question] */
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -35,11 +35,11 @@ static q3_json_options options(const char* text) {
 }
 
 int main(int argc, char** argv) {
-  const char* model_dir = argc > 1 ? argv[1] : "models";
+  const char* model_file = argc > 1 ? argv[1] : "models/targets/pnpu/Qwen3-4B-Q4_K_M.pnpu";
   const char* question = argc > 2 ? argv[2] : "Name three primary colors.";
   char model_json[4096], request_json[8192];
   /* The arguments are written into JSON as they are; keep them free of quotes and backslashes. */
-  snprintf(model_json, sizeof model_json, "{\"model_dir\":\"%s\"}", model_dir);
+  snprintf(model_json, sizeof model_json, "{\"model_file\":\"%s\"}", model_file);
   snprintf(request_json, sizeof request_json,
            "{\"messages\":[{\"role\":\"user\",\"content\":\"%s\"}],\"max_new_tokens\":256,"
            "\"do_sample\":true,\"temperature\":0.7,\"top_p\":0.8,\"top_k\":20}", question);

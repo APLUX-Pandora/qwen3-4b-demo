@@ -1,6 +1,7 @@
 """Stream a text reply with the OpenAI Python client, optionally with thinking (--thinking).
 
-Start the server first: sh openai/start.sh (pass --async-init for faster multi-shard loading).
+Start the server first:
+    sh openai/start.sh --model-file models/targets/pnpu/Qwen3-4B-Q4_K_M.pnpu
 """
 import argparse
 import os

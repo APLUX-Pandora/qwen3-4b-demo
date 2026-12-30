@@ -1,7 +1,7 @@
 """Run two conversations at the same time on one server.
 
 Start the server with concurrency enabled first:
-    sh openai/start.sh --no-web --max-concurrency 2
+    sh openai/start.sh --model-file models/targets/pnpu/Qwen3-4B-Q4_K_M.pnpu --no-web --max-concurrency 2
 """
 import os
 from concurrent.futures import ThreadPoolExecutor

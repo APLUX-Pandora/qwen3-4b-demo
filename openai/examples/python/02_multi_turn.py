@@ -1,11 +1,12 @@
 """Multi-turn conversation over the OpenAI API: save/resume/delete, context query, and KV reset.
 
-Start the server first: sh openai/start.sh
+Start the server first:
+    sh openai/start.sh --model-file models/targets/pnpu/Qwen3-4B-Q4_K_M.pnpu
 
 Usage:
-    python openai/examples/python/05_multi_turn.py               # save a conversation, inspect context, demo /reset
-    python openai/examples/python/05_multi_turn.py <id>          # resume the saved conversation
-    python openai/examples/python/05_multi_turn.py <id> --delete # delete the saved conversation
+    python openai/examples/python/02_multi_turn.py               # save a conversation, inspect context, demo /reset
+    python openai/examples/python/02_multi_turn.py <id>          # resume the saved conversation
+    python openai/examples/python/02_multi_turn.py <id> --delete # delete the saved conversation
 """
 import os
 import sys

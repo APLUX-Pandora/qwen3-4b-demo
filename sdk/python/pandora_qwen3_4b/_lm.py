@@ -280,6 +280,7 @@ class DynamicCache:
             if not self._handle and bind:
                 self._handle = model._native.handle("cache_create", None, model._handle)
                 self._model = model
+                model._register_cache(self)
             self._active = True
             return self._handle
 
@@ -291,6 +292,7 @@ class DynamicCache:
     def _wrap(cls, model, handle):
         obj = cls()
         obj._model, obj._handle = model, handle
+        model._register_cache(obj)
         return obj
 
     def query(self):
@@ -393,22 +395,45 @@ class LanguageModel:
         raise TypeError("Use LanguageModel.from_pretrained")
 
     @classmethod
-    def from_pretrained(cls, model_dir, *, runtime=None, max_concurrency=1, async_init=True):
+    def from_pretrained(cls, model_file, *, context_length="auto", kv_cache_type="auto",
+                        runtime=None, max_concurrency=1, async_init=True, load_threads=3):
+        if model_file is None:
+            raise InputError(
+                "model_file is required (e.g. models/targets/pnpu/Qwen3-4B-Q4_K_M.pnpu)"
+            )
         if runtime is not None and not isinstance(runtime, Runtime):
             raise InputError("runtime must be a pandora_runtime Runtime")
+        if runtime is not None:
+            rt_kind = getattr(runtime, "_backend_kind", None)
+            if rt_kind == "qnn":
+                raise UnsupportedFeatureError(
+                    "QnnOptions cannot be used with this PNPU SDK; pass PnpuOptions or default Runtime()"
+                )
         if type(max_concurrency) is not int or not 1 <= max_concurrency <= 64:
             raise InputError("max_concurrency must be an integer in [1, 64]")
         if type(async_init) is not bool:
             raise InputError("async_init must be a bool")
+        if type(load_threads) is not int or not 1 <= load_threads <= 32:
+            raise InputError("load_threads must be an integer in [1, 32]")
+        if context_length != "auto":
+            if type(context_length) is not int or not 512 <= context_length <= 131072:
+                raise InputError('context_length must be "auto" or an integer >= 512')
+        if not isinstance(kv_cache_type, str) or kv_cache_type not in ("auto", "q8_0", "f16"):
+            raise InputError('kv_cache_type must be "auto", "q8_0", or "f16"')
+        values = {
+            "model_file": _local_path(model_file, "model file"),
+            "context_length": context_length,
+            "kv_cache_type": kv_cache_type,
+            "max_concurrency": max_concurrency,
+            "async_init": async_init,
+            "load_threads": load_threads,
+        }
         obj = object.__new__(cls)
         obj._pid, obj._closed, obj._handle = os.getpid(), True, 0
         obj._lock = threading.Lock()
+        obj._caches_lock = threading.Lock()
+        obj._caches = weakref.WeakSet()
         obj._native = _Native.get()
-        values = {
-            "model_dir": _local_path(model_dir, "model directory"),
-            "max_concurrency": max_concurrency,
-            "async_init": async_init,
-        }
         with (nullcontext() if runtime is None else runtime.borrow_handle()) as native_runtime:
             obj._handle = obj._native.handle("model_open", values, native_runtime)
         obj._closed = False
@@ -443,14 +468,15 @@ class LanguageModel:
 
     def generate(self, messages, *, tools=None, tool_choice=None, parallel_tool_calls=None, response_format=None,
                  max_new_tokens=None, do_sample=None, temperature=None, top_p=None, top_k=None,
-                 repetition_penalty=None, presence_penalty=None, frequency_penalty=None, seed=None, thinking=False,
-                 return_audio=False, past_key_values=None):
+                 repetition_penalty=None, presence_penalty=None, frequency_penalty=None, seed=None,
+                 prefill_error_threshold=None, thinking=False, return_audio=False, past_key_values=None):
         with self.generate_stream(messages, tools=tools, tool_choice=tool_choice,
                                   parallel_tool_calls=parallel_tool_calls, response_format=response_format,
                                   max_new_tokens=max_new_tokens, do_sample=do_sample,
                                   temperature=temperature, top_p=top_p, top_k=top_k,
                                   repetition_penalty=repetition_penalty, presence_penalty=presence_penalty,
-                                  frequency_penalty=frequency_penalty, seed=seed, thinking=thinking,
+                                  frequency_penalty=frequency_penalty, seed=seed,
+                                  prefill_error_threshold=prefill_error_threshold, thinking=thinking,
                                   return_audio=return_audio, past_key_values=past_key_values) as stream:
             for _ in stream:
                 pass
@@ -459,9 +485,15 @@ class LanguageModel:
     def generate_stream(self, messages, *, tools=None, tool_choice=None, parallel_tool_calls=None,
                         response_format=None, max_new_tokens=None, do_sample=None, temperature=None, top_p=None,
                         top_k=None, repetition_penalty=None, presence_penalty=None, frequency_penalty=None,
-                        seed=None, thinking=False, return_audio=False, past_key_values=None):
+                        seed=None, prefill_error_threshold=None, thinking=False, return_audio=False,
+                        past_key_values=None):
+        self._check()
         options = _sampling(max_new_tokens, do_sample, temperature, top_p, top_k, repetition_penalty, presence_penalty,
                             frequency_penalty, seed, thinking, return_audio)
+        if prefill_error_threshold is not None:
+            if type(prefill_error_threshold) is not int or not 0 <= prefill_error_threshold <= 99:
+                raise InputError("prefill_error_threshold must be an integer in [0, 99]")
+            options["prefill_error_threshold"] = prefill_error_threshold
         options.update(_tool_options(tools, tool_choice, parallel_tool_calls, response_format))
         values = self._request(messages, options, past_key_values)
         cache = past_key_values
@@ -492,11 +524,23 @@ class LanguageModel:
             if cache is not None:
                 cache._release()
 
+    def _register_cache(self, cache):
+        with self._caches_lock:
+            self._caches.add(cache)
+
     def close(self):
         if self._pid != os.getpid():
             raise ClosedError("Model inherited after fork")
         with self._lock:
             if not self._closed:
+                with self._caches_lock:
+                    caches = list(self._caches)
+                for cache in caches:
+                    with cache._lock:
+                        if not cache._closed and cache._active:
+                            raise BusyError("Close active streams before closing the model")
+                for cache in caches:
+                    cache.close()
                 self._native.call("model_close", self._handle)
                 self._closed = True
 

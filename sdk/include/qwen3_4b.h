@@ -6,7 +6,7 @@
 #ifdef __cplusplus
 extern "C" {
 #endif
-#define Q3_SDK_VERSION "1.2.0"
+#define Q3_SDK_VERSION "2.0.0"
 #define Q3_ABI_VERSION 1u
 typedef uint64_t q3_handle;
 /* UTF-8 JSON text. Set struct_size to sizeof(q3_json_options) and abi_version to Q3_ABI_VERSION. */
@@ -26,7 +26,10 @@ enum {Q3_OK=0,Q3_INPUT=1,Q3_UNSUPPORTED=2,Q3_BUSY=3,Q3_CLOSED=4,Q3_RESOURCE=5,
    q3_request_release and free JSON buffers with q3_buffer_free.
    Handles and callbacks belong to one process; calls after fork return Q3_CLOSED. */
 
-/* Options: {"model_dir": "...", "max_concurrency": 1, "async_init": false}. Pass NULL for the default Runtime.
+/* Options: {"model_file": "..." (required encrypted .pnpu path),
+   "context_length": "auto"|int (default "auto" -> 8192),
+   "kv_cache_type": "auto"|"q8_0"|"f16" (default "auto" -> "q8_0"),
+   "max_concurrency": 1, "async_init": true, "load_threads": 3}. Pass NULL for the default Runtime.
    A supplied Runtime stays valid until open returns; the model holds its own reference. */
 int32_t q3_model_open(const pandora_runtime_t*,const q3_json_options*,q3_handle*);
 /* Capabilities, model facts and the Runtime settings in effect, as caller-owned JSON. */
@@ -63,15 +66,16 @@ int32_t q3_cache_close(q3_handle cache);
    "tool_call_id":"..." (tool only, optional), "name":"..." (tool only, optional)}],
    "thinking": false, "max_new_tokens": null, "do_sample": null, "temperature": null,
    "top_p": null, "top_k": null, "repetition_penalty": null, "presence_penalty": null,
-   "frequency_penalty": null, "seed": null, "tools": null, "tool_choice": null,
-   "parallel_tool_calls": null, "response_format": null, "cache": <cache handle, optional>}.
+   "frequency_penalty": null, "seed": null, "prefill_error_threshold": null (0..99, default 0),
+   "tools": null, "tool_choice": null, "parallel_tool_calls": null, "response_format": null,
+   "cache": <cache handle, optional>}.
    Omitted or null sampling fields mean greedy decoding without a length limit; seed 42. */
 int32_t q3_request_create(q3_handle model,const q3_json_options*,q3_handle*);
 /* Runs the request on the calling thread until it ends. The callback runs on a model
    thread and borrows its data only for the call; return nonzero to cancel. Do not call
    blocking model, cache or request functions from the callback. */
 int32_t q3_request_execute(q3_handle,q3_update_callback,void*);
-/* Structured-event variant of q3_request_execute (G9.0): emits text_delta, reasoning_delta
+/* Structured-event variant of q3_request_execute: emits text_delta, reasoning_delta
    and tool_call_delta JSON events. Return nonzero from the callback to cancel. */
 int32_t q3_request_execute_v2(q3_handle,q3_event_callback,void*);
 /* Thread-safe; the running execute returns with finish_reason "cancelled". */

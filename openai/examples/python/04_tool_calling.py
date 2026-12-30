@@ -1,6 +1,7 @@
 """Two-turn tool calling and json_schema structured output with the OpenAI Python client.
 
-Start the server first: sh openai/start.sh
+Start the server first:
+    sh openai/start.sh --model-file models/targets/pnpu/Qwen3-4B-Q4_K_M.pnpu
 """
 import json
 import os

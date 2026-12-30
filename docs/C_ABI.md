@@ -1,10 +1,10 @@
 # C ABI
 
-`sdk/include/qwen3_4b.h` · `sdk/lib/libqwen3_4b.so` · Load the encrypted Qwen3-4B model and generate text answers, with an optional thinking mode, from ordered chat messages.
+`sdk/include/qwen3_4b.h` · `sdk/lib/libqwen3_4b.so` · Load the encrypted Qwen3-4B `.pnpu` model and generate text answers, with an optional thinking mode, from ordered chat messages.
 
 ## Build and link
 
-From the Demo root, compile against the shipped header and library; the library carries its QNN runtime:
+From the Demo root, compile against the shipped header and library; the library carries its PNPU runtime and loads the Hexagon DSP skeletons from `sdk/lib/pnpu/`:
 
 ```bash
 runtime_dir=$(python -c "import pathlib,pandora_runtime; print(pathlib.Path(pandora_runtime.__file__).parent)")
@@ -26,8 +26,8 @@ All options, requests and results are UTF-8 JSON. Options use `q3_json_options` 
 
 | JSON | Fields |
 | --- | --- |
-| Model options | `model_dir` (required), `max_concurrency` (1–64, default 1), `async_init` (`bool`, default `true`; speeds up multi-shard initialization in memory, non-boolean fails with `Q3_INPUT`; `q3_model_query` returns `"async_init": true/false`) |
-| Request | `messages`: ordered `{"role", "content"}` objects with `content` a UTF-8 string, an optional first `system`, then `user`, `assistant` and `tool` turns, ending with `user` or `tool`; assistant messages may add `"thinking"` and `"tool_calls"`; tool messages may add `"tool_call_id"` and `"name"`. Then `tools`, `tool_choice`, `parallel_tool_calls`, `response_format` (`text` / `json_object` / `json_schema`), `thinking`, `max_new_tokens`, `do_sample`, `temperature`, `top_p`, `top_k`, `repetition_penalty`, `presence_penalty`, `frequency_penalty`, `seed`, `cache` (a cache handle). Omitted or `null` fields mean greedy decoding without a length limit and seed 42. |
+| Model options | `model_file` (required encrypted `.pnpu` path), `context_length` (`"auto"` = 8192 or int ≥ 512), `kv_cache_type` (`"auto"` = `"q8_0"`, `"q8_0"`, or `"f16"`), `async_init` (`bool`, default `true`), `load_threads` (int 1–32, default 3), `max_concurrency` (1–64, default 1). `libqwen3_4b.so` statically merges the host PNPU engine and loads the Hexagon DSP skeletons from `lib/pnpu/`. |
+| Request | `messages`: ordered `{"role", "content"}` objects with `content` a UTF-8 string, an optional first `system`, then `user`, `assistant` and `tool` turns, ending with `user` or `tool`; assistant messages may add `"thinking"` and `"tool_calls"`; tool messages may add `"tool_call_id"` and `"name"`. Then `tools`, `tool_choice`, `parallel_tool_calls`, `response_format` (`text` / `json_object` / `json_schema`), `thinking`, `max_new_tokens`, `do_sample`, `temperature`, `top_p`, `top_k`, `repetition_penalty`, `presence_penalty`, `frequency_penalty`, `seed`, `prefill_error_threshold` (`int` 0–99, default `0`; `0` = maximum speed, `1..99` = adaptive precision error threshold %), `cache` (a cache handle). Omitted or `null` fields mean greedy decoding without a length limit and seed 42. |
 | Update (`q3_request_execute`) | `{"delta": "...", "thinking_delta": "..."}` |
 | Event (`q3_request_execute_v2`) | `{"type": "text_delta", "delta": "..."}`, `{"type": "reasoning_delta", "delta": "..."}`, or `{"type": "tool_call_delta", "index": 0, "id": "...", "name": "...", "arguments": "..."}` |
 | Result | `text`, `thinking`, `tool_calls`, `finish_reason` (`"stop"`, `"tool_calls"`, `"length"`, `"cancelled"`), `statistics` |
@@ -62,11 +62,11 @@ All options, requests and results are UTF-8 JSON. Options use `q3_json_options` 
 | Code | Meaning | What the caller should do |
 | --- | --- | --- |
 | `Q3_OK` (0) | Success | — |
-| `Q3_INPUT` (1) | Invalid options, messages or parameters, or the conversation does not fit (`reason` `"context_length_exceeded"`) | Fix the input; start a new conversation or rebuild the cache with fewer turns |
-| `Q3_UNSUPPORTED` (2) | A feature this model does not offer, or a SoC without a target | Remove the request field; use a supported device |
+| `Q3_INPUT` (1) | Invalid options, messages, parameters, unencrypted/tampered `.pnpu` package, or context overflow (`reason` `"context_length_exceeded"`) | Fix the input; start a new conversation or rebuild the cache with fewer turns |
+| `Q3_UNSUPPORTED` (2) | A feature or Runtime option this SDK does not offer | Remove the unsupported field or option |
 | `Q3_BUSY` (3) | The cache already runs a request, or the model still has open caches or requests | Wait for the request, or close them first |
 | `Q3_CLOSED` (4) | The handle is closed, or was inherited through `fork()` | Use a live handle in this process |
-| `Q3_RESOURCE` (5) | Missing or wrong model files, a snapshot that cannot be read or written | Check the model folder or the path |
+| `Q3_RESOURCE` (5) | Missing or unreadable model file, or a snapshot that cannot be read or written | Check the file or snapshot path |
 | `Q3_AUTHORIZATION` (6) | The device is not activated | Run `sudo lms check` |
 | `Q3_BACKEND` (7) | The NPU backend failed | Retry; reload the model if it persists |
 | `Q3_INTERNAL` (8) | Unexpected internal state | Report it with the error JSON |
